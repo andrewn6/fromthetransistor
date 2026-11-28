@@ -218,12 +218,16 @@ struct BootHost {
     for (int i = 0; i < 4; i++) frag[18+i] = (total >> (8*i)) & 0xFF;
     for (size_t i = 0; i < take; i++) frag[22+i] = image[have+i];
 
+    phy.inject_frame(frag, 22 + take);
+
+    // flip payload byte 22 on the wire, after the fcs was computed over
+    // the good bytes, so the mac sees a bad fcs and must drop the frame.
+    // nibbles: 16 of preamble + sfd, then low/high per byte.
     if (corrupt_pending && have == (size_t)split) {
-      frag[22] ^= 0xFF;         // bad payload -> bad fcs -> mac drops
+      phy.inject[16 + 2 * 22] ^= 0xF;
+      phy.inject[16 + 2 * 22 + 1] ^= 0xF;
       corrupt_pending = false;
     }
-
-    phy.inject_frame(frag, 22 + take);
     sent_upto = have + take;    // optimistic; ack or timeout corrects
     idle_ticks = 0;
   }
