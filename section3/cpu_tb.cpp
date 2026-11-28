@@ -363,6 +363,11 @@ int main(int argc, char** argv) {
   top->eval();
   top->reset = 0;
 
+  // the sram behaves like block ram: a read returns the data for the
+  // address presented on the previous cycle (the soc waits for it)
+  uint32_t rd_addr = 0x10000;   // the reset vector, so cycle 0 reads real memory
+  bool rd_byte = false;
+
   uint64_t cycles = 0;
   while (!top->halted && cycles < 20000000) {
     top->uart_rx = rxd.level(cycles);
@@ -379,17 +384,17 @@ int main(int argc, char** argv) {
     // reads put the addressed byte in lane 0 (the cpu only uses [7:0]).
     // mmio windows (uart, ethernet) are muxed inside soc.v, so skip
     // them here.
-    bool is_mmio = (top->mem_addr >= 0x40001000 && top->mem_addr < 0x40001010)
-                  || (top->mem_addr >= 0x40002000 && top->mem_addr < 0x40005000)
-                  || (top->mem_addr >= 0x40006000 && top->mem_addr < 0x40006010)
-                  || (top->mem_addr >= 0x40007000 && top->mem_addr < 0x40007010);
+    bool is_mmio = (rd_addr >= 0x40001000 && rd_addr < 0x40001010)
+                  || (rd_addr >= 0x40002000 && rd_addr < 0x40005000)
+                  || (rd_addr >= 0x40006000 && rd_addr < 0x40006010)
+                  || (rd_addr >= 0x40007000 && rd_addr < 0x40007010);
 
     if (is_mmio) {
       top->mem_rdata = 0;
-    } else if (top->mem_byte) {
-      top->mem_rdata = *mem_ptr(top->mem_addr, 1, "read");
+    } else if (rd_byte) {
+      top->mem_rdata = *mem_ptr(rd_addr, 1, "read");
     } else {
-      top->mem_rdata = read32(top->mem_addr);
+      top->mem_rdata = read32(rd_addr);
     }
     // capture the write request before the edge consumes it
     uint32_t wa = top->mem_addr;
@@ -406,6 +411,8 @@ int main(int argc, char** argv) {
       if (wb) *mem_ptr(wa, 1, "write") = wd & 0xFF;
       else write32(wa, wd);
     }
+    rd_addr = wa;
+    rd_byte = wb;
     txd.step(top->uart_tx);
     cycles++;
   }

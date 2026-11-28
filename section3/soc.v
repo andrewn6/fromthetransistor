@@ -39,6 +39,7 @@ module soc (
     wire fault;
     wire cpu_user;
     wire timer_irq;
+    wire mem_wait;
 
     wire [31:0] cpu_addr;
     wire [31:0] cpu_wdata;
@@ -55,7 +56,7 @@ module soc (
         .sram_we(va_we),
         .sram_byte(va_byte),
         .halted(halted),
-        .stall(stall),
+        .stall(stall || mem_wait),
         .mem_req(mem_req),
         .abort(fault),
         .user_mode(cpu_user),
@@ -70,6 +71,7 @@ module soc (
         .cpu_we(va_we),
         .cpu_byte(va_byte),
         .mem_req(mem_req),
+        .mem_wait(mem_wait),
         .user(cpu_user),
         .cpu_rdata(va_rdata),
         .stall(stall),
@@ -112,6 +114,15 @@ module soc (
     localparam ETH_BASE = 32'h40002000;
     wire eth_sel = (cpu_addr >= ETH_BASE) && (cpu_addr < 32'h40005000);
     wire [31:0] eth_addr = cpu_addr - ETH_BASE;
+    wire rxbuf_sel = eth_sel && (eth_addr >= 32'h2000);
+    // slow reads (sram, eth rx buffer) stall the cpu one cycle for their data
+    wire ext_sel = (cpu_addr[31:28] != 4'h4);
+    wire slow_read = mem_req && !cpu_we && (ext_sel || rxbuf_sel);
+    reg read_pending;
+    always @(posedge clk or posedge reset)
+        if (reset) read_pending <= 1'b0;
+        else read_pending <= slow_read && !read_pending;
+    assign mem_wait = slow_read && !read_pending;
     wire [31:0] eth_rdata;
 
     ethernet eth (

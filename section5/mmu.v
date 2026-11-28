@@ -9,6 +9,7 @@ module mmu (
     input wire cpu_we,
     input wire cpu_byte,
     input wire mem_req,
+    input wire mem_wait,
     input wire user,   // cpu is in user mode
     output wire [31:0] cpu_rdata,
     output wire stall,
@@ -108,7 +109,7 @@ module mmu (
         end else if (ctrl_wr) begin
             for (i = 0; i < TLB_ENTRIES; i = i + 1)
                 tlb_valid[i] <= 1'b0;
-        end else if (walk_now) begin
+        end else if (walk_now && !mem_wait) begin
             tlb_valid[tlb_index] <= 1'b1;
             tlb_tag[tlb_index] <= vpn;
             tlb_pte[tlb_index] <= mem_rdata;

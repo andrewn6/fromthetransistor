@@ -159,7 +159,14 @@ module ethernet (
   end
 
   // ---------- read path ----------
-  // read mux, combinational
+  // the rx buffer has a registered read port so it maps onto block ram.
+  // its data comes a clock after the address; the soc stalls the cpu
+  // for that clock, so the address is still there when the data is.
+  reg [7:0] rxbuf_q;
+  always @(posedge clk)
+      rxbuf_q <= rx_buf[addr[10:0]];
+
+  // read mux for the registers, combinational
   always_comb begin
       data_out = 32'h0;
       if (rd_en) begin
@@ -169,7 +176,7 @@ module ethernet (
               MDIO_DATA_ADDR: data_out = {16'b0, mdio_read_data};
               default: begin
                 if (addr >= RXBUF_BASE && addr < RXBUF_BASE + BUF_SIZE)
-                    data_out = {24'b0, rx_buf[addr - RXBUF_BASE]};
+                    data_out = {24'b0, rxbuf_q};
               end
           endcase
       end

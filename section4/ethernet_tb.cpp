@@ -69,9 +69,11 @@ static void mmio_write(uint32_t a, uint32_t v) {
     top->wr_en = 0; top->addr = 0; top->data_in = 0;
 }
 
-// reads are combinational in the dut (always_comb mux), no clock edge needed
+// register reads are combinational; rx buffer reads come back a clock
+// late (block ram), so hold the address across one edge for those
 static uint32_t mmio_read(uint32_t a) {
     top->addr = a; top->rd_en = 1; top->wr_en = 0;
+    if (a >= RXBUF_BASE) tick();
     eval();
     uint32_t v = top->data_out;
     top->rd_en = 0; top->addr = 0;
