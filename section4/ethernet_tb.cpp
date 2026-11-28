@@ -263,6 +263,9 @@ static void test_loopback() {
     }
     check(match, "loopback: received frame identical to transmitted frame");
     mmio_write(CTRL_ADDR, 0b10);   // ack before the next test
+    // the ack has to cross into the rx clock domain before the mac takes
+    // a new frame (on a real wire the inter-frame gap covers this)
+    for (int i = 0; i < 8; i++) tick();
 }
 
 // ---------------- test 4: bad crc ----------------

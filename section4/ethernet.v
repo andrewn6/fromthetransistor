@@ -97,6 +97,7 @@ module ethernet (
   reg        rx_done_prev;
   reg        rx_ready;
   reg        rx_ack;     // one-shot: cpu read the frame out
+  reg        rx_ack_t;   // toggles on every ack, crosses into the rx domain
   reg        rx_crc_ok;  // rx domain: did the last frame pass its crc
   reg [1:0] rx_crc_sync;
 
@@ -131,6 +132,7 @@ module ethernet (
       tx_len <= 0;
       tx_go_t <= 0;
       rx_ack <= 0;
+      rx_ack_t <= 0;
       mdio_go <= 0;
     end else begin
       rx_ack <= 0;              // one-shot, clears every tick
@@ -140,6 +142,7 @@ module ethernet (
             CTRL_ADDR: begin
               if (data_in[0]) tx_go_t <= ~tx_go_t;
               rx_ack <= data_in[1];        // cpu acks the rx frame
+              if (data_in[1]) rx_ack_t <= ~rx_ack_t;
             end
             TXLEN_ADDR: tx_len <= (data_in[10:0] > 11'd1532) ? 11'd1532 : data_in[10:0];
             MDIO_CTRL_ADDR: begin  // cpu loads a frame and says go
@@ -292,7 +295,8 @@ module ethernet (
   typedef enum logic [1:0] {
     RX_IDLE,
     RX_PREAMBLE,
-    RX_DATA
+    RX_DATA,
+    RX_DROP
   } rx_state_t;
 
   rx_state_t rx_state;
@@ -300,6 +304,11 @@ module ethernet (
   reg        rx_nibble;
   reg [3:0]  rx_low;
   reg [31:0] rx_crc;
+  // one rx buffer: once a frame is published it stays busy until the
+  // cpu acks it, so a frame arriving meanwhile can't overwrite it.
+  reg        rx_busy;
+  reg [1:0]  rx_ack_sync;
+  reg        rx_ack_prev;
 
   always @(posedge mii_rx_clk or posedge reset) begin
     if (reset) begin
@@ -311,12 +320,22 @@ module ethernet (
         rx_crc      <= 32'hFFFFFFFF;
         rx_crc_ok   <= 0;
         rx_done_t   <= 1'b0;
+        rx_busy     <= 1'b0;
+        rx_ack_sync <= 2'b00;
+        rx_ack_prev <= 1'b0;
     end else begin
+        rx_ack_sync <= {rx_ack_sync[0], rx_ack_t};
+        rx_ack_prev <= rx_ack_sync[1];
+        if (rx_ack_sync[1] != rx_ack_prev)
+            rx_busy <= 1'b0;           // cpu acked: the buffer is free again
         case (rx_state)
           RX_IDLE: begin
-            if (mii_rx_dv) begin
-                rx_state <= RX_PREAMBLE;
-            end
+            if (mii_rx_dv)
+                rx_state <= rx_busy ? RX_DROP : RX_PREAMBLE;
+          end
+          RX_DROP: begin
+            if (!mii_rx_dv)
+                rx_state <= RX_IDLE;       // the dropped frame is over
           end
 
           RX_PREAMBLE: begin
@@ -338,6 +357,7 @@ module ethernet (
                 rx_len    <= rx_byte_idx;
                 rx_crc_ok <= (rx_crc == 32'hDEBB20E3);
                 rx_done_t <= ~rx_done_t;   // frame-complete toggle -> cpu domain
+                rx_busy   <= 1'b1;
               end
               // else: frame died mid-byte, drop it entirely
               rx_state <= RX_IDLE;
@@ -372,6 +392,7 @@ module ethernet (
   reg        mdio_is_read;    // latched from the op field at go
   reg [5:0]  mdio_bit;        // which of the 32 bits we are on
   reg        mdio_out;        // what we drive onto the mdio line
+  reg [31:0] mdio_shift;      // the engine's copy of mdio_frame, shifted out
   reg        mdio_drive;      // 1 = we drive the line, 0 = we listen
   reg [8:0]  mdc_div;         // slows mdc down (mdio is a slow bus)
 
@@ -387,6 +408,7 @@ module ethernet (
         mdio_drive <= 0;
         mdc_div <= 0;
         mdio_read_data <= 0;
+        mdio_shift <= 0;
     end else if (!mdio_busy) begin
         if (mdio_go) begin
             mdio_busy    <= 1;
@@ -396,7 +418,7 @@ module ethernet (
             mdc          <= 1'b0;   // park the clock low, first toggle rises
             mdio_is_read <= (mdio_frame[29:28] == 2'b00);
             mdio_out     <= mdio_frame[31];  // bit 0: phy samples it at the first rise
-            mdio_frame   <= {mdio_frame[30:0], 1'b0};
+            mdio_shift   <= {mdio_frame[30:0], 1'b0};
         end
     end else begin
         // slow the clock way down: only step on divider rollover
@@ -418,12 +440,12 @@ module ethernet (
             // falling edge: bit period mdio_bit starts, present its
             // value so the phy can sample it at the next rise
             if (!mdio_is_read)
-              mdio_out <= mdio_frame[31];        // write: we drive all 32 bits
+              mdio_out <= mdio_shift[31];        // write: we drive all 32 bits
             else if (mdio_bit <= 6'd13)
-              mdio_out <= mdio_frame[31];        // read: st/op/phyad/regad
+              mdio_out <= mdio_shift[31];        // read: st/op/phyad/regad
             else if (mdio_bit == 6'd14)
               mdio_drive <= 0;                   // turnaround: hand the line to the phy
-            mdio_frame <= {mdio_frame[30:0], 1'b0};
+            mdio_shift <= {mdio_shift[30:0], 1'b0};
           end
         end else
           mdc_div <= mdc_div + 1;
