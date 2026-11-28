@@ -1,44 +1,11 @@
 // timer interrupt on the real cpu. needs --uart.
 #include "trap.h"
-
-#define UART_DATA 0x40001000
-#define UART_STAT 0x40001004
+#include "../section4/check.h"
 
 #define USER_SP 0x007F8000
 
-int fails;
 int ticks;
 int user_ticks;
-
-void uputc(int c) {
-    int *stat = (int *)UART_STAT;
-    int *data = (int *)UART_DATA;
-    while ((*stat & 1) == 0) { }
-    *data = c;
-}
-
-void uputs(char *s) {
-    while (*s) {
-        uputc(*s);
-        s++;
-    }
-}
-
-void uflush() {
-    int *stat = (int *)UART_STAT;
-    while ((*stat & 1) == 0) { }
-}
-
-void check(char *name, int got, int want) {
-    if (got == want) {
-        uputs("ok   ");
-    } else {
-        uputs("FAIL ");
-        fails = fails + 1;
-    }
-    uputs(name);
-    uputc('\n');
-}
 
 void finish() {
     if (fails == 0)

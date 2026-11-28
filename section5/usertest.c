@@ -3,9 +3,7 @@
 // user code can't touch the uart, so it prints through a syscall.
 #include "mmu.h"
 #include "trap.h"
-
-#define UART_DATA 0x40001000
-#define UART_STAT 0x40001004
+#include "../section4/uart.h"
 
 #define PT 0x00104000
 #define UPAGE 0x0010C000
@@ -21,25 +19,6 @@ int last_far;
 int last_fsr;
 
 // ---- kernel ----
-
-void uputc(int c) {
-    int *stat = (int *)UART_STAT;
-    int *data = (int *)UART_DATA;
-    while ((*stat & 1) == 0) { }
-    *data = c;
-}
-
-void uputs(char *s) {
-    while (*s) {
-        uputc(*s);
-        s++;
-    }
-}
-
-void uflush() {
-    int *stat = (int *)UART_STAT;
-    while ((*stat & 1) == 0) { }
-}
 
 int on_syscall(int n, int a, int b, int c) {
     if (n == SYS_PUTS) {
