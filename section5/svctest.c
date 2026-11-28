@@ -1,40 +1,7 @@
 #include "trap.h"
+#include "../section4/check.h"
 
-#define UART_DATA 0x40001000
-#define UART_STAT 0x40001004
-
-int fails;
 int calls;
-
-void uputc(int c) {
-    int *stat = (int *)UART_STAT;
-    int *data = (int *)UART_DATA;
-    while ((*stat & 1) == 0) { }
-    *data = c;
-}
-
-void uflush() {
-    int *stat = (int *)UART_STAT;
-    while ((*stat & 1) == 0) { }
-}
-
-void uputs(char *s) {
-    while (*s) {
-        uputc(*s);
-        s++;
-    }
-}
-
-void check(char *name, int got, int want) {
-    if (got == want) {
-        uputs("ok ");
-    } else {
-        uputs("FAIL ");
-        fails = fails + 1;
-    }
-    uputs(name);
-    uputc('\n');
-}
 
 int handler(int n, int a, int b, int c) { 
     calls = calls + 1;

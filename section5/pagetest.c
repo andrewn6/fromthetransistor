@@ -1,45 +1,11 @@
 #include "mmu.h"
-
-#define UART_DATA 0x40001000
-#define UART_STAT 0x40001004
+#include "../section4/check.h"
 
 #define PT1 0x00104000
 #define PT2 0x00108000
 #define FRAME1 0x0010C000
 #define FRAME2 0x0010D000
 #define VPAGE 0x00200000
-
-int fails;
-
-void uputc(int c) {
-    int *stat = (int *)UART_STAT;
-    int *data = (int *)UART_DATA;
-    while ((*stat & 1) == 0) { }
-    *data = c;
-}
-
-void uflush() {
-    int *stat = (int *)UART_STAT;
-    while ((*stat & 1) == 0) { }
-}
-
-void uputs(char *s) {
-    while(*s) {
-        uputc(*s);
-        s++;
-    }
-}
-
-void check(char *name, int got, int want) {
-    if (got == want) {
-        uputs("ok ");
-    } else {
-        uputs("FAIL ");
-        fails = fails + 1;
-    }
-    uputs(name);
-    uputc('\n');
-}
 
 void map_range(int *pt, int base) {
     int i;

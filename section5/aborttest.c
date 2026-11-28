@@ -1,7 +1,5 @@
 #include "mmu.h"
-
-#define UART_DATA 0x40001000
-#define UART_STAT 0x40001004
+#include "../section4/check.h"
 
 #define PT 0x00104000
 #define FRAME1 0x0010C000
@@ -10,41 +8,10 @@
 #define VRO 0x00201000
 #define VCODE 0x00300000
 
-int fails;
 int faults;
 int last_kind;
 int last_far;
 int last_fsr;
-
-void uputc(int c) {
-    int *stat = (int *)UART_STAT;
-    int *data = (int *)UART_DATA;
-    while ((*stat & 1) == 0) { }
-    *data = c;
-}
-
-void uflush() {
-    int *stat = (int *)UART_STAT;
-    while ((*stat & 1) == 0) { }
-}
-
-void uputs(char *s) {
-    while (*s) {
-        uputc(*s);
-        s++;
-    }
-}
-
-void check(char *name, int got, int want) {
-    if (got == want) {
-        uputs("ok   ");
-    } else {
-        uputs("FAIL ");
-        fails = fails + 1;
-    }
-    uputs(name);
-    uputc('\n');
-}
 
 int answer() {
     return 42;
