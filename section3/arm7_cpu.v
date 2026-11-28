@@ -50,6 +50,7 @@ module arm7_cpu (
   reg saved_user;
   reg irq_mask;           // psr i bit: 1 = interrupts off
   reg saved_mask;
+  reg [31:0] other_sp;     // sp of the mode that isn't running
 
   localparam PHASE_FETCH = 2'b00;
   localparam PHASE_EXEC = 2'b01;
@@ -243,6 +244,7 @@ module arm7_cpu (
 
   wire blk_l = instr[20];
   wire [15:0] blk_list = instr[15:0];
+  wire blk_usr = instr[22] && !user_mode;  // ^ in kernel: sp in the list is the user's
 
   wire [4:0] blk_n = {4'b0, instr[15]} + {4'b0, instr[14]} +
                      {4'b0, instr[13]} + {4'b0, instr[12]} +
@@ -325,6 +327,8 @@ module arm7_cpu (
             sram_we = !blk_l;
             if (blk_idx == 4'hF)
               sram_data_out = pc + 8;
+            else if (blk_idx == 4'hD && blk_usr)
+              sram_data_out = other_sp;
             else
               sram_data_out = regs[blk_idx];
           end
@@ -349,6 +353,7 @@ module arm7_cpu (
       saved_user <= 1'b0;
       irq_mask <= 1'b1;
       saved_mask <= 1'b1;
+      other_sp <= 32'd0;
       user_mode <= 1'b0;
       halted <= 1'b0;
       blk_mask <= 16'd0;
@@ -365,6 +370,10 @@ module arm7_cpu (
       saved_mask <= irq_mask;
       user_mode <= 1'b0;
       irq_mask <= 1'b1;
+      if (user_mode) begin      // from user: switch to the kernel's sp
+        regs[13] <= other_sp;
+        other_sp <= regs[13];
+      end
       blk_mask <= 16'd0;
       phase <= PHASE_FETCH;
       pc <= (phase == PHASE_FETCH) ? VEC_PABT : VEC_DABT;
@@ -377,6 +386,10 @@ module arm7_cpu (
       saved_mask <= irq_mask;
       user_mode <= 1'b0;
       irq_mask <= 1'b1;
+      if (user_mode) begin      // from user: switch to the kernel's sp
+        regs[13] <= other_sp;
+        other_sp <= regs[13];
+      end
       pc <= VEC_IRQ;
     end else if (!halted && !stall) begin
       case (phase)
@@ -401,6 +414,10 @@ module arm7_cpu (
                 saved_mask <= irq_mask;
                 user_mode <= 1'b0;
                 irq_mask <= 1'b1;
+                if (user_mode) begin  // from user: switch to the kernel's sp
+                  regs[13] <= other_sp;
+                  other_sp <= regs[13];
+                end
                 pc <= VEC_SVC;
               end
             end else if (is_mrs) begin
@@ -452,6 +469,10 @@ module arm7_cpu (
                 regs[14] <= saved_lr;
                 user_mode <= saved_user;
                 irq_mask <= saved_mask;
+                if (saved_user) begin // back to user: switch to the user's sp
+                  regs[13] <= other_sp;
+                  other_sp <= regs[13];
+                end
               end
             end
           end
@@ -463,6 +484,8 @@ module arm7_cpu (
             if (blk_l) begin
               if (blk_idx == 4'hF)
                 pc <= sram_data_in & 32'hFFFFFFFC;
+              else if (blk_idx == 4'hD && blk_usr)
+                other_sp <= sram_data_in;
               else
                 regs[blk_idx] <= sram_data_in;
             end
@@ -471,7 +494,9 @@ module arm7_cpu (
             blk_addr <= blk_addr + 4;
 
             if ((blk_mask & ~(16'h0001 << blk_idx)) == 16'd0) begin
-              if (blk_l)
+              if (blk_l && blk_list[13] && !blk_usr)
+                ; // pop {sp}: the loaded sp wins over the writeback
+              else if (blk_l)
                 regs[13] <= regs[13] + blk_bytes;
               else
                 regs[13] <= regs[13] - blk_bytes;

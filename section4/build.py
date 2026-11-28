@@ -128,11 +128,13 @@ set_cpsr:
     bx lr
 
 @ void enter_mode(int pc, int sp, int psr) - exception-return to pc with
-@ the mode and flags in psr, e.g. MODE_USR to drop into user mode. sp
-@ is not banked yet, so this sp is the only sp from here on.
+@ the mode and flags in psr, e.g. MODE_USR to drop into user mode. sp is
+@ the user's sp: the kernel keeps its own, traps from user land back on it.
+@ called from user, ^ is ignored and the pop just sets sp.
 enter_mode:
     mov lr, r0
-    mov sp, r1
+    push {r1}
+    pop {sp}^              @ the user's sp = r1
     .word 0xE16FF002       @ msr spsr_fsxc, r2
     .word 0xE1B0F00E       @ movs pc, lr
 

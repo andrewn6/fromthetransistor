@@ -235,10 +235,14 @@ class Asm:
                     (byte << 22) | (load << 20) | (reg(rn) << 16) |
                     (reg(rd) << 12) | abs(imm))
 
+        user_bank = 0
+        if mnem in ("push", "pop") and ops.strip().endswith("^"):
+            user_bank = 1 << 22                    # ^: the kernel moves the user's sp
+            ops = ops.strip()[:-1]
         if mnem == "push":
-            return 0xE92D0000 | parse_reglist(ops)         # stmdb sp!, {...}
+            return 0xE92D0000 | user_bank | parse_reglist(ops)         # stmdb sp!, {...}
         if mnem == "pop":
-            return 0xE8BD0000 | parse_reglist(ops)         # ldmia sp!, {...}
+            return 0xE8BD0000 | user_bank | parse_reglist(ops)         # ldmia sp!, {...}
 
         if mnem in ("b", "bl"):
             target = ops.strip() # remove leading white space asm
