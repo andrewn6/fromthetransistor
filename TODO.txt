@@ -18,11 +18,14 @@
   - [x] bootloader: identity-map sram, enable paging before the jump
   - [ ] update `MMU_PLAN.txt` (0x40006000, build cmd)
   - [ ] later: two-level table, asids
-- [ ] cpu prereqs for the os (one batch at a time)
+- [x] cpu prereqs for the os (one batch at a time)
   - [x] batch A: svc trap (svc 0x123456 still halts, others trap to 0x10008, syscall() helper, SVC OK)
   - [x] batch B: user/kernel mode (mode bit, drives the mmu's user input, USER OK)
-  - [ ] later: bank sp per mode (traps from user still run on the user stack)
-  - [ ] batch C: simple timer interrupt (for preemption)
+  - [x] batch C: simple timer interrupt (for preemption, TIMER OK)
+  - [x] batch D: bank sp per mode (traps from user run on the kernel stack, push/pop {sp}^ sets the user's sp, SP OK)
+  - [x] shifter fix: lsl/lsr/asr by 0, 32 and register amounts, all cond codes (SHIFT OK)
+  - [x] test helpers shared in section4/uart.h and check.h
+  - [ ] later: #define values keep a trailing // comment (the preprocessor doesn't strip it)
 - [ ] os: syscalls (open/read/write/close, fork/execve/wait/sleep/exit, mmap/munmap/mprotect), plus a debug interface
   - [ ] kernel skeleton: entry, syscall dispatch, printf over uart
   - [ ] processes: process table, page table per process, fork, exit, wait
