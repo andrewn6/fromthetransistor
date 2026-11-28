@@ -1240,8 +1240,8 @@ class CodeGen:
             if frame_bytes <= 255:
                 self.emit(f"    sub sp, sp, #{frame_bytes}")
             else:
-                self.emit(f"    ldr r1, ={frame_bytes}")
-                self.emit("    sub sp, sp, r1")
+                self.emit(f"    ldr ip, ={frame_bytes}")
+                self.emit("    sub sp, sp, ip")
 
         # body
         self.gen_stmt(fn.body)

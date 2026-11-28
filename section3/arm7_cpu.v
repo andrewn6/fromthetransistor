@@ -40,7 +40,7 @@ module arm7_cpu (
 );
 
   reg [31:0] pc; // address of the instruction in the fetch 
-  reg [31:0] instr; // instruction word being executed 
+  reg [31:0] instr; // instruction word being executed  
   reg [1:0]  phase;
   reg[31:0] regs [0:15];
   reg [3:0] flags;
@@ -108,41 +108,51 @@ module arm7_cpu (
   wire [3:0] rm = op2[3:0];
   wire       sh_reg = op2[4];                 // 1 = amount comes from a register
   wire [3:0] rs_reg = op2[11:8];              // shift-amount register
-  wire [4:0] sh_amt = sh_reg ? regs[rs_reg][4:0] : op2[11:7];
+  wire [7:0] sh_amt = sh_reg ? regs[rs_reg][7:0] : {3'b0, op2[11:7]};
   wire [1:0] sh_typ = op2[6:5];
+  wire [7:0] sh_n = (!sh_reg && op2[11:7] == 5'd0 && sh_typ != 2'b00) ? 8'd32 : sh_amt;
+  wire [4:0] sh_lo = sh_n[4:0];
 
 
   wire [31:0] rm_val = (rm == 4'hF) ? pc_read : regs[rm];
 
   reg [31:0] op2_val;
   reg        op2_cout;
-  always @(*) begin 
+  always @(*) begin
       op2_val = rm_val;
       op2_cout = flags[1];
-      case (sh_typ)
-          2'b00: begin // lsl
-            if (sh_amt != 5'd0) begin
-              op2_val = rm_val << sh_amt;
-              op2_cout = rm_val[32 - sh_amt];
-            end
-          end
-          2'b01: begin // lsr
-            if (sh_amt == 5'd0) begin
-              op2_val = 32'd0;
-              op2_cout = rm_val[31];
-            end else begin
-              op2_val = rm_val >> sh_amt;
-              op2_cout = rm_val[sh_amt - 1];
-            end
-          end
-          2'b10: begin // asr
-            if (sh_amt != 5'd0) begin
-              op2_val = $signed(rm_val) >>> sh_amt;
-              op2_cout = rm_val[31];
-            end
-          end
-          default: ;
-      endcase
+      if (sh_n != 8'd0) begin
+          case (sh_typ)
+              2'b00: begin // lsl
+                if (sh_n < 8'd32) begin
+                  op2_val = rm_val << sh_lo;
+                  op2_cout = rm_val[5'd31 - sh_lo + 5'd1];
+                end else begin
+                  op2_val = 32'd0;
+                  op2_cout = (sh_n == 8'd32) ? rm_val[0] : 1'b0;
+                end
+              end
+              2'b01: begin // lsr
+                if (sh_n < 8'd32) begin
+                  op2_val = rm_val >> sh_lo;
+                  op2_cout = rm_val[sh_lo - 5'd1];
+                end else begin
+                  op2_val = 32'd0;
+                  op2_cout = (sh_n == 8'd32) ? rm_val[31] : 1'b0;
+                end
+              end
+              2'b10: begin // asr
+                if (sh_n < 8'd32) begin
+                  op2_val = $signed(rm_val) >>> sh_lo;
+                  op2_cout = rm_val[sh_lo - 5'd1];
+                end else begin
+                  op2_val = {32{rm_val[31]}};
+                  op2_cout = rm_val[31];
+                end
+              end
+              default: ;
+          endcase
+      end
   end
 
   // i=1: zero extended imm8 
