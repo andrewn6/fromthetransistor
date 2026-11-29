@@ -1,6 +1,6 @@
 // timer interrupt on the real cpu. needs --uart.
-#include "trap.h"
-#include "../section4/check.h"
+#include "../trap.h"
+#include "../../section4/check.h"
 
 #define USER_SP 0x007F8000
 

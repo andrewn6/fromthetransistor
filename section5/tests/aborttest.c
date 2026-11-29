@@ -1,5 +1,5 @@
-#include "mmu.h"
-#include "../section4/check.h"
+#include "../mmu.h"
+#include "../../section4/check.h"
 
 #define PT 0x00104000
 #define FRAME1 0x0010C000

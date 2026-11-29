@@ -1,9 +1,9 @@
 // user/kernel mode on the real cpu. needs --uart.
 // the kernel half sets up pages and traps, then drops into user_main.
 // user code can't touch the uart, so it prints through a syscall.
-#include "mmu.h"
-#include "trap.h"
-#include "../section4/uart.h"
+#include "../mmu.h"
+#include "../trap.h"
+#include "../../section4/uart.h"
 
 #define PT 0x00104000
 #define UPAGE 0x0010C000

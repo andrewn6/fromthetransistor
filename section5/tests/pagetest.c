@@ -1,5 +1,5 @@
-#include "mmu.h"
-#include "../section4/check.h"
+#include "../mmu.h"
+#include "../../section4/check.h"
 
 #define PT1 0x00104000
 #define PT2 0x00108000

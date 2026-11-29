@@ -445,7 +445,7 @@ int main(int argc, char** argv) {
 
   int fails = 0;
   if (!uart_mode) {
-    // expected values from cputest.c
+    // expected values from section4/tests/cputest.c
     static const uint32_t expected[] = {
       55, 5050, 3, 2, 3000, 34, 104105, 25, 218,
       // bitwise + shifts

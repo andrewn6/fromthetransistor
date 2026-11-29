@@ -1,4 +1,4 @@
-#include "check.h"
+#include "../check.h"
 
 int main() {
     unsigned int u;

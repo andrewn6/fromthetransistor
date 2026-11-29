@@ -11,7 +11,7 @@ compound assignment (+= -= *= /= %=), x++/x--, structs (member access,
 ->, nested types, c layout with alignment/padding), typedef, sizeof,
 const/unsigned/signed/long/short qualifiers, unsigned compares + division,
 varargs (printf), and a minimal preprocessor (#include "...", object-like
-#define). proven by build.py + test.c + vatest.c.
+#define). proven by build.py + tests/compilertest.c + tests/vatest.c.
 """
 from __future__ import annotations
 import sys

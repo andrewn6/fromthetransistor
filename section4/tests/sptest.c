@@ -1,8 +1,8 @@
 // sptest.c - banked sp: traps from user run on the kernel's stack and
 // hand the user its own sp back. needs --uart.
 // user code can't touch mmio, so it checks through a syscall.
-#include "../section5/trap.h"
-#include "check.h"
+#include "../../section5/trap.h"
+#include "../check.h"
 
 // kernel's stack starts at 0x00800000, above the user's
 #define USER_SP 0x007F8000

@@ -1,5 +1,5 @@
-#include "trap.h"
-#include "../section4/check.h"
+#include "../trap.h"
+#include "../../section4/check.h"
 
 int calls;
 
