@@ -1,0 +1,46 @@
+#include "../mmu.h"
+#include "../trap.h"
+#include "../../section4/uart.h"
+#include "console.c"
+#include "syscall.h"
+#include "syscall.c"
+#include "trap.c"
+#include "user.c"
+
+#define PT 0x00104000
+#define USER_SP 0x007F8000
+#define TICK 50000
+
+void map_range(int *pt, int base, int pages, int flags) {
+    int i;
+    for (i = 0; i < pages; i++)
+        mmu_map(pt, base + i * PAGE_SIZE, base + i * PAGE_SIZE, flags);
+}
+
+int main() {
+    int *pt = (int *)PT;
+    int *load = (int *)TIMER_LOAD;
+    int i;
+
+    kputs("kernel: boot\n");
+    for (i = 0; i < PT_ENTRIES; i++)
+        pt[i] = 0;
+
+    map_range(pt, 0x00010000, 16, PTE_PRESENT | PTE_WRITE | PTE_USER);
+    map_range(pt, 0x00100000, 16, PTE_PRESENT | PTE_WRITE);
+    map_range(pt, 0x007F0000, 8, PTE_PRESENT | PTE_WRITE | PTE_USER);
+    map_range(pt, 0x007F8000, 8, PTE_PRESENT | PTE_WRITE);
+
+    on_svc((int)&on_syscall);
+    on_irq((int)&on_tick);
+    mmu_on_abort((int)&on_fault);
+    mmu_switch(pt);
+    mmu_enable();
+    kputs("kernel: paging on\n");
+
+    *load = TICK;
+    kputs("kernel: entering user mode\n");
+    enter_mode(&user_main, USER_SP, MODE_USR);
+    panic("enter_mode returned");
+    return 0;
+}

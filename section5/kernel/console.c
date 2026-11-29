@@ -1,5 +1,3 @@
-#include "uart.h"
-
 void kputs(char *s) {
     while (*s) {
         uputc(*s);
@@ -60,7 +58,7 @@ void kprintf(char *fmt, ...) {
         } else if (*p == 0) {
             break;
         }
-        p++
+        p++;
     }
     va_end(ap);
 }
