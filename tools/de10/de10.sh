@@ -126,7 +126,7 @@ cmd_synth() {
         printf 'set_global_assignment -name DEVICE %s\n' "$device"
         printf 'set_global_assignment -name TOP_LEVEL_ENTITY soc\n'
         for f in section3/soc.v section3/arm7_cpu.v section5/mmu.v section5/timer.v section2/uart.v section4/ethernet.v; do
-            printf 'set_global_assignment -name VERILOG_FILE %s/%s\n' "$repo" "$f"
+            printf 'set_global_assignment -name SYSTEMVERILOG_FILE %s/%s\n' "$repo" "$f"
         done
         printf 'set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files\n'
     } > "$dst/soc_synth.qsf"
