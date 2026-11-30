@@ -6,8 +6,9 @@
 #include "syscall.c"
 #include "trap.c"
 #include "user.c"
+#include "proc.c"
 
-#define PT 0x00104000
+#define PT 0x0010C000
 #define USER_SP 0x007F8000
 #define TICK 50000
 
@@ -37,10 +38,13 @@ int main() {
     mmu_switch(pt);
     mmu_enable();
     kputs("kernel: paging on\n");
+    
+    proc_new((int)&user_a);
+    proc_new((int)&user_b);
 
     *load = TICK;
-    kputs("kernel: entering user mode\n");
-    enter_mode(&user_main, USER_SP, MODE_USR);
-    panic("enter_mode returned");
+    kputs("kernel: starting processes\n");
+    proc_start();
+    panic("proc_start returned");
     return 0;
 }

@@ -117,6 +117,25 @@ __abort_call:
 get_cpsr:
     .word 0xE10F0000       @ mrs r0, cpsr
     bx lr
+@ int get_user_lr() / void set_user_lr(int lr) - the interrupted code's
+@ lr, which the cpu keeps aside during a trap. kernel only.
+get_user_lr:
+    push {lr}^             @ stores the user's lr, not ours
+    pop {r0}
+    bx lr
+set_user_lr:
+    push {r0}
+    pop {lr}^              @ loads into the user's lr, ours is untouched
+    bx lr
+@ int get_user_sp() / void set_user_sp(int sp) - the user's banked sp. kernel only.
+get_user_sp:
+    push {sp}^             @ stores the user's sp, not ours
+    pop {r0}
+    bx lr
+set_user_sp:
+    push {r0}
+    pop {sp}^              @ loads into the user's sp
+    bx lr
 get_spsr:
     .word 0xE14F0000       @ mrs r0, spsr
     bx lr

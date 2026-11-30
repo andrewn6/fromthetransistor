@@ -8,9 +8,8 @@ int sys_write(int fd, char *buf, int len) {
 }
 
 int sys_exit(int code) {
-    kprintf("exit %d\n", code);
-    uflush();
-    halt();
+    kprintf("pid %d exit %d\n", cur, code);
+    proc_exit();
     return 0;
 }
 

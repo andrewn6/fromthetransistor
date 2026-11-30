@@ -19,7 +19,7 @@ PF_X, PF_W, PF_r = 1, 2, 4
 SHT_NULL, SHT_PROGBITS, SHT_SYMTAB, SHT_STRTAB, SHT_NOBITS = 0, 1, 2, 3, 8 
 SHF_WRITE, SHF_ALLOC, SHF_EXECINSTR = 0x1, 0x2, 0x4 
 
-# ARM relocations, essentially says at this address in tghe output patch the final value of this symbol - Assembler emits, we resolve these! 
+# ARM relocations, essentially saeys at this address in tghe output patch the final value of this symbol - Assembler emits, we resolve these! 
 STB_LOCAL, STB_GLOBAL = 0, 1 
 STT_NOTYPE, STT_OBJECT, STT_FUNC, STT_SECTION = 0, 1, 2, 3 
 R_ARM_NONE = 0 

@@ -24,4 +24,5 @@ void on_tick(int *frame) {
     int *status = (int *)TIMER_STATUS;
     *status = 1;
     ticks = ticks + 1;
+    schedule(frame);
 }
