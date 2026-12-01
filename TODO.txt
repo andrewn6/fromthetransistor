@@ -6,6 +6,9 @@
 **4. compiler**: done (compiler, linker, libc + malloc, ethernet, bootloader)
 - The compiler is written in Python, not Haskell as the outline says.
 - The bootloader downloads over a raw ethertype (0xB007), not UDP. Fine unless you want to match the outline.
+- [ ] preprocessor: #define values keep a trailing // comment (strip it)
+- [ ] build.py prints the sim as ../section3/obj_dir_cpu/cpu_sim, it lives at the repo root now
+- [ ] cpu_tb.cpp build comment is missing section5/mmu.v and section5/timer.v
 
 **5. operating system** (you are here)
 - [x] mmu
@@ -25,10 +28,27 @@
   - [x] batch D: bank sp per mode (traps from user run on the kernel stack, push/pop {sp}^ sets the user's sp, SP OK)
   - [x] shifter fix: lsl/lsr/asr by 0, 32 and register amounts, all cond codes (SHIFT OK)
   - [x] test helpers shared in section4/uart.h and check.h
-  - [ ] later: #define values keep a trailing // comment (the preprocessor doesn't strip it)
+  - [x] batch E: push/pop {lr}^ in kernel reads/writes the user's lr (saved_lr), like {sp}^ does for sp, get_user_lr/set_user_lr helpers (LR OK)
+  - note: one saved-state slot, traps don't nest. kernel code must not fault (check user pointers) and irqs stay off in the kernel unless spsr is saved first
 - [ ] os: syscalls (open/read/write/close, fork/execve/wait/sleep/exit, mmap/munmap/mprotect), plus a debug interface
-  - [ ] kernel skeleton: entry, syscall dispatch, printf over uart
+  - [x] kernel skeleton in section5/kernel/: entry, syscall dispatch, printf over uart
+    - [x] console.c: kprintf, panic
+    - [x] syscall.h: SYS_* numbers shared by kernel and user code
+    - [x] syscall.c: svc handler, dispatch on n, write/exit
+    - [x] trap.c: abort and irq handlers (print the fault, panic)
+    - [x] fix typos before the first build:
+      - console.c: `p++` missing `;` (line 63), `#include "uart.h"` won't resolve from section5/kernel/, `%%` case missing
+      - trap.c: `is_Data` should be `is_data`, `get_spsr` needs `()`
+      - [ ] still open: console.c has no `%%` case
+    - [x] user.c: first user program, only talks through syscalls
+    - [x] kernel.c: main, includes the above once, installs traps, drops to user
+    - [x] build: cd section4 && uv run build.py ../section5/kernel/kernel.c kernel.elf && cd .. && ./obj_dir_cpu/cpu_sim section4/build/kernel.bin 0x10054
   - [ ] processes: process table, page table per process, fork, exit, wait
+    - [x] proc.c: process table, page table + user stack per process, round-robin switch on the timer tick (a/b interleave, all processes exited)
+    - [ ] svc stub passes the handler a frame, so a syscall can switch processes (exit spins until the next tick for now)
+    - [ ] fork: copy the slot, page table and stack; parent gets the pid, child gets 0
+    - [ ] exit/wait: keep the exit code, switch away at once; wait sleeps until a child exits
+    - [ ] test: fork a few children, parent waits for each and prints its code
   - [ ] execve: load a program into a fresh address space
   - [ ] mmap/munmap/mprotect on mmu_map + the abort handler
   - [ ] files: open/read/write/close, console first, then fat
