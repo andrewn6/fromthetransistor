@@ -244,7 +244,7 @@ module arm7_cpu (
 
   wire blk_l = instr[20];
   wire [15:0] blk_list = instr[15:0];
-  wire blk_usr = instr[22] && !user_mode;  // ^ in kernel: sp in the list is the user's
+  wire blk_usr = instr[22] && !user_mode;  // ^ kernel: sp/lr in the list are the user's
 
   wire [4:0] blk_n = {4'b0, instr[15]} + {4'b0, instr[14]} +
                      {4'b0, instr[13]} + {4'b0, instr[12]} +
@@ -329,6 +329,8 @@ module arm7_cpu (
               sram_data_out = pc + 8;
             else if (blk_idx == 4'hD && blk_usr)
               sram_data_out = other_sp;
+            else if (blk_idx == 4'hE && blk_usr)
+              sram_data_out = saved_lr;
             else
               sram_data_out = regs[blk_idx];
           end
@@ -486,6 +488,8 @@ module arm7_cpu (
                 pc <= sram_data_in & 32'hFFFFFFFC;
               else if (blk_idx == 4'hD && blk_usr)
                 other_sp <= sram_data_in;
+              else if (blk_idx == 4'hE && blk_usr)
+                saved_lr <= sram_data_in;
               else
                 regs[blk_idx] <= sram_data_in;
             end
