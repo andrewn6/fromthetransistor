@@ -69,7 +69,10 @@ syscall:
 @ the caller passed them, hand its r0 back. no handler: return -1.
 @ movs pc, lr returns and restores the flags.
 __svc:
-    push {r1-r12, lr}
+    add lr, lr, #4         @ match the irq frame: resume + 4
+    push {r0-r12, lr}
+    ldr r12, =0x00010044
+    str sp, [r12]          @ SVC_FRAME = the saved frame
     ldr r12, =0x00010038
     ldr r12, [r12]
     cmp r12, #0
@@ -80,8 +83,9 @@ __svc:
 .Lnosvc:
     mvn r0, #0
 .Lsvcret:
-    pop {r1-r12, lr}
-    .word 0xE1B0F00E       @ movs pc, lr
+    str r0, [sp]           @ the result lands in the frame's r0
+    pop {r0-r12, lr}
+    .word 0xE25EF004       @ subs pc, lr, #4
 
     
 @ abort stubs: save what the faulting code can see, call the c

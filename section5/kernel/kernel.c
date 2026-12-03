@@ -39,8 +39,7 @@ int main() {
     mmu_enable();
     kputs("kernel: paging on\n");
     
-    proc_new((int)&user_a);
-    proc_new((int)&user_b);
+    proc_new((int)&user_main);
 
     *load = TICK;
     kputs("kernel: starting processes\n");

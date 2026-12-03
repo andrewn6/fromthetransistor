@@ -26,3 +26,10 @@ void on_svc(int fn) {
 #define PSR_MODE 0x1F
 #define MODE_USR 0x10
 #define MODE_SVC 0x13
+#define SVC_FRAME 0x00010044
+
+int svc_frame() {
+    int *slot = (int *)SVC_FRAME;
+    return *slot;
+}
+

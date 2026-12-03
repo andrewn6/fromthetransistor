@@ -2,9 +2,32 @@ int write (int fd, char *buf, int len) {
     return syscall(SYS_WRITE, fd, (int)buf, len);
 }
 
+int fork() {
+    return syscall(SYS_FORK, 0, 0, 0);
+}
+
+int wait(int *status) {
+    return syscall(SYS_WAIT, (int) status, 0, 0);
+}
+
+void print_digit(int n) {
+    char *digits;
+    digits = "123456789";
+    write(STDOUT, digits + n, 1);
+}
+
+void child_main(int n) {
+    int i;
+    for (i = 0; i < 5; i++) {
+        print_digit(n);
+        spin(3000);
+    }
+    exit(n + 4);
+}
 void exit(int code) {
     syscall(SYS_EXIT, code, 0, 0);
-    while(1) { }
+    print("FAIL exit returned\n");   
+    while (1) { }
 }
 
 void spin(int n) {
@@ -12,23 +35,6 @@ void spin(int n) {
     for (i = 0; i < n; i++) { }
 }
 
-void user_b() {
-    int i;
-    for (i = 0; i < 12; i++) {
-        write(STDOUT, "b", 1);
-        spin(3000);
-    }
-    exit(0);
-}
-
-void user_a() {
-    int i;
-    for (i = 0; i < 12; i++) {
-        write(STDOUT, "a", 1);
-        spin(3000);
-    }
-    exit(0);
-}
 
 int ustrlen(char *s) {
     int n;
@@ -43,8 +49,47 @@ void print(char *s) {
 }
 
 void user_main() {
-    print("hello from user mode\n");
-    if (write(7, "x", 1) != -1)
-        print("FAIL bad fd accepted\n");
-    exit(0);
+    int i;
+    int pid;
+    int status;
+    int bad;
+
+    bad = 0;
+    for (i = 1; i <= 2; i++) {
+        pid = fork();
+        if (pid == 0)
+            child_main(i);
+    }
+
+    if (fork() != -1)
+        bad = 1;
+
+    for (i = 0; i < 2; i++) {
+        status = 0;
+        pid = wait(&status);
+        print("repead pid");
+        print_digit(pid);
+        print(" code ");
+        print_digit(status);
+        print("\n");
+        if (status != pid + 3)
+            bad = 1;
+    }
+    if (wait(&status) != -1)
+        bad = 1;
+
+    pid = fork();
+    if (pid == 0)
+        exit(7);
+    if (wait(&status) != pid || status != 7)
+        bad = 1;
+
+    if (write(STDOUT, (char *)0x00100000, 1) != -1)
+        bad = 1;
+
+    if (bad == 0)
+        print("FORK OK\n");
+    else 
+        print("FORK FAIL\n");
+    exit(bad);
 }

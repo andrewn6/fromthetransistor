@@ -9,12 +9,23 @@
 #define USER_SP 0x007F8000
 #define STACK_PAGES 8
 
+#define P_WAIT 3 
+#define USER_STACK 0x007F0000
+#define STACK_SIZE 0x8000
+
 int proc_state[3];
 int proc_frame[42];
 int proc_sp[3];
 int proc_lr[3];
 int proc_psr[3];
 int cur;
+
+int proc_parent[3];
+int proc_code[3];
+
+int proc_stack(int i) {
+    return STACK_PHYS + i * STACK_SIZE;
+}
 
 int proc_pt(int i) {
     return PT_BASE + i * 0x4000;
@@ -35,6 +46,7 @@ void proc_map(int i) {
     map_range(pt, 0x00010000, 16, PTE_PRESENT | PTE_WRITE | PTE_USER);
     map_range(pt, 0x00100000, 16, PTE_PRESENT | PTE_WRITE);
     map_range(pt, 0x007F8000, 8, PTE_PRESENT | PTE_WRITE);
+    map_range(pt, STACK_PHYS, NPROC * STACK_PAGES, PTE_PRESENT | PTE_WRITE);
     for (j = 0; j < STACK_PAGES; j++)
         mmu_map(pt, 0x007F0000 + j * PAGE_SIZE,
                 STACK_PHYS + i * 0x8000 + j * PAGE_SIZE,
@@ -52,6 +64,7 @@ int proc_new(int entry) {
             proc_frame[i * FRAME_WORDS + 13] = entry + 4;
             proc_sp[i] = USER_SP;
             proc_lr[i] = 0;
+            proc_parent[i] = -1;
             proc_psr[i] = MODE_USR;
             proc_state[i] = P_RUN;
             return i;
@@ -78,21 +91,17 @@ void proc_start() {
     enter_mode(proc_frame[13] - 4, proc_sp[0], proc_psr[0]);
 }
 
-void schedule(int *frame) {
-    int next;
+void proc_save(int *frame) {
     int k;
-    if ((get_spsr() & PSR_MODE) != MODE_USR)
-        return;
-    next = proc_next();
-    if (next == cur || next < 0)
-        return;
-    
     for (k = 0; k < FRAME_WORDS; k++)
         proc_frame[cur * FRAME_WORDS + k] = frame[k];
     proc_sp[cur] = get_user_sp();
     proc_lr[cur] = get_user_lr();
     proc_psr[cur] = get_spsr();
+}
 
+void proc_load(int next, int *frame) {
+    int k;
     cur = next;
     for (k = 0; k < FRAME_WORDS; k++)
         frame[k] = proc_frame[cur * FRAME_WORDS + k];
@@ -102,11 +111,132 @@ void schedule(int *frame) {
     mmu_switch((int *)proc_pt(cur));
 }
 
-void proc_exit() {
-    proc_state[cur] = P_DEAD;
-    if (proc_next() < 0) {
+void schedule(int *frame) {
+    int next;
+    if ((get_spsr() & PSR_MODE) != MODE_USR)
+        return;                 // only ever switch away from user code
+    next = proc_next();
+    if (next == cur || next < 0)
+        return;
+    proc_save(frame);
+    proc_load(next, frame);
+}
+
+int user_ok(int addr, int len) {
+    if (len < 0)
+        return 0;
+    if (addr >= 0x00010000 && addr < 0x00020000)
+        return len <= 0x00020000 - addr;
+    if (addr >= USER_STACK && addr < USER_SP)
+        return len <= USER_SP - addr;
+    return 0;
+}
+
+
+int proc_switch() {
+    int next;
+    int *frame;
+    next = proc_next();
+    if (next < 0) {
         kputs("all processes exited\n");
         uflush();
         halt();
     }
+    frame = (int *)svc_frame();
+    proc_load(next, frame);
+    return frame[0];
+}
+
+int proc_fork() {
+    int child;
+    int sp;
+    int k;
+    int *frame;
+    int *src;
+    int *dst;
+
+    sp = get_user_sp();
+    if (sp < USER_STACK || sp > USER_SP || (sp & 3) != 0)
+        return -1;
+
+    child = 0;
+    while (child < NPROC && proc_state[child] != P_FREE)
+        child++;
+    if (child == NPROC)
+        return -1;
+
+    proc_map(child);
+
+    src = (int *)proc_stack(cur);
+    dst = (int *)proc_stack(child);
+    for (k = (sp - USER_STACK) / 4; k < STACK_SIZE / 4; k++)
+        dst[k] = src[k];
+
+    frame = (int *)svc_frame();
+    for (k = 0; k < FRAME_WORDS; k++)
+        proc_frame[child * FRAME_WORDS + k] = frame[k];
+
+    proc_frame[child * FRAME_WORDS] = 0;
+    proc_sp[child] = sp;
+    proc_lr[child] = get_user_lr();
+    proc_psr[child] = get_spsr();
+    proc_parent[child] = cur;
+    proc_state[child] = P_RUN;
+    return child + 1;
+}
+
+int proc_exit(int code) {
+    int i;
+    int parent;
+
+    for (i = 0; i < NPROC; i++) {
+        if (proc_state[i] != P_FREE && proc_parent[i] == cur) {
+            proc_parent[i] = -1;
+            if (proc_state[i] == P_DEAD)
+                proc_state[i] = P_FREE;
+        }
+    }
+
+    parent = proc_parent[cur];
+    proc_code[cur] = code;
+    if (parent < 0) {
+        proc_state[cur] = P_FREE;
+    } else {
+        proc_state[cur] = P_DEAD;
+        if (proc_state[parent] == P_WAIT)
+            proc_state[parent] = P_RUN;
+    }
+    return proc_switch();
+}
+
+int proc_wait(int status) {
+    int i;
+    int found;
+    int *p;
+    int *frame;
+
+    if (!user_ok(status, 4) || (status & 3) != 0)
+        return -1;
+
+    found = 0;
+    for (i = 0; i < NPROC; i++) {
+        if (proc_state[i] != P_FREE && proc_parent[i] == cur) {
+            found = 1;
+            if (proc_state[i] == P_DEAD) {
+                p = (int *)status;
+                *p = proc_code[i];
+                proc_state[i] = P_FREE;
+                return i + 1;
+            }
+        }
+    }
+
+    if (found == 0)
+        return -1;
+
+    frame = (int *)svc_frame();
+    frame[13] = frame[13] - 4;
+    proc_save(frame);
+    proc_state[cur] = P_WAIT;
+    return proc_switch();
 }
