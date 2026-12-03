@@ -4,23 +4,38 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "section3"))
 
+import struct
 import compiler
 import assembler
 import linker
 
-RUNTIME = r"""
+USER_BASE = 0x400000
+KERNEL_START = r"""
 .text
 .global _start
 _start:
     ldr sp, =0x00800000    @ set up stack: qemu -kernel boots with sp=0
     bl __vectors
-    bl main
+    bl main 
     mov r0, #0x18
     ldr r1, =0x20026
     svc 0x123456
 .Lhang:
     b .Lhang
+"""
 
+USER_START = r"""
+.text
+.global _start 
+_start:
+    bl main 
+    mov r1, r0 
+    mov r0, #1
+    svc 0
+.Lhang:
+    b .Lhang
+"""
+RUNTIME = r"""
 @ trap vectors at 0x10008 (svc), 0x1000C (prefetch), 0x10010 (data),
 @ 0x10018 (irq). each is ldr pc, [pc, #imm], jumping through a word
 @ further on (irq's is 0x10040, past the c handler slots).
@@ -42,6 +57,10 @@ __vectors:
     str r1, [r0, #0x38]
     bx lr
 
+@ int prog_table() - address of the program table build.py appends (--prog)
+prog_table:
+    ldr r0, =__progs
+    bx lr
 @ irq stub: call the c handler at IRQ_FN (0x1003C) with the saved
 @ frame (r0-r12, lr), then resume the interrupted instruction.
 __irq:
@@ -85,7 +104,7 @@ __svc:
 .Lsvcret:
     str r0, [sp]           @ the result lands in the frame's r0
     pop {r0-r12, lr}
-    .word 0xE25EF004       @ subs pc, lr, #4
+    .word 0xE25EF004       @ subs pc, lr, #4se
 
     
 @ abort stubs: save what the faulting code can see, call the c
@@ -258,20 +277,38 @@ __modsi3:
 
 BUILD_DIR = os.path.join(HERE, "build")
 
-def build(cfile, elffile):
+
+def progs_blob(progs, pad):
+    head = struct.pack("<I", len(progs))
+    images = b""
+    table_len = 4 + 24 * len(progs)
+    for name, path in progs:
+        with open(path, "rb") as f:
+            img = f.read()
+        img += b"\0" * (-len(img) % 4)
+        head += name.encode()[:15].ljust(16, b"\0")
+        head += struct.pack("<II", table_len + len(images), len(img))
+        images += img 
+    return b"\0" * pad + head + images
+
+def build(cfile, elffile, user=False, progs=()):
     with open(cfile) as f:
         src = f.read()
     asm_text = compiler.compile_text(src, cfile)
-    full = RUNTIME + "\n" + asm_text
+    start = USER_START if user else KERNEL_START
+    full = start + RUNTIME + "\n" + asm_text
 
     a = assembler.Asm()
     a.pass1(full)
     a.pass2()
     text, data, symbols, relocs = a.object()
 
-    ld = linker.ELFLinker()
+    ld = linker.ELFLinker(load_addr=USER_BASE if user else linker.ELFLinker.DEFAULT_LOAD_ADDR)
     ld.add_section(".text", text)
     ld.add_section(".data", data, flags=linker.SHF_ALLOC | linker.SHF_WRITE)
+    pad = -(len(text) + len(data)) % 4
+    ld.add_section(".progs", progs_blob(progs, pad), flags=linker.SHF_ALLOC | linker.SHF_WRITE)
+    ld.add_symbol("__progs", pad, ".progs", type_=linker.STT_OBJECT)
     for name, (sec, off) in symbols.items():
         ld.add_symbol(name, off, sec,
                       type_=linker.STT_OBJECT if sec == ".data" else linker.STT_FUNC)
@@ -297,7 +334,20 @@ def build(cfile, elffile):
     print(f"cpu: ../section3/obj_dir_cpu/cpu_sim {binfile} {ld.sections[0].addr:#x}")
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        print("usage: uv run python build.py input.c output.elf", file=sys.stderr)
+    args = sys.argv[1:]
+    user = False
+    progs = []
+    files = []
+    while args:
+        a = args.pop(0)
+        if a == "--user":
+            user = True
+        elif a == "--prog":
+            name, path = args.pop(0).split("=", 1)
+            progs.append((name, path))
+        else:
+            files.append(a)
+    if len(files) != 2:
+        print("usage: uv run build.py [--user] input.c output.elf [--prog name=file.bin ...]", file=sys.stderr)
         sys.exit(1)
-    build(sys.argv[1], sys.argv[2])
+    build(files[0], files[1], user, progs)

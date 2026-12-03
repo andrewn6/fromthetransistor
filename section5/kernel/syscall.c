@@ -21,6 +21,8 @@ int on_syscall(int n, int a, int b, int c) {
         return sys_exit(a);
     if (n == SYS_FORK)
         return proc_fork();
+    if (n == SYS_EXECVE)
+        return proc_exec(a);
     if (n == SYS_WAIT)
         return proc_wait(a);
     kprintf("unknown syscall %d\n", n);

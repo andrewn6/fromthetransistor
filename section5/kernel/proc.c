@@ -12,7 +12,14 @@
 #define P_WAIT 3 
 #define USER_STACK 0x007F0000
 #define STACK_SIZE 0x8000
+#define USER_BASE 0x00400000
+#define USER_ENTRY 0x00400054
+#define CODE_PHYS 0x00020000
+#define CODE_SIZE 0x10000
+#define CODE_PAGES 16
 
+int proc_size[3];
+char exec_name[16];
 int proc_state[3];
 int proc_frame[42];
 int proc_sp[3];
@@ -23,6 +30,9 @@ int cur;
 int proc_parent[3];
 int proc_code[3];
 
+int proc_code_phys(int i) {
+    return CODE_PHYS + i * CODE_SIZE;
+}
 int proc_stack(int i) {
     return STACK_PHYS + i * STACK_SIZE;
 }
@@ -47,10 +57,22 @@ void proc_map(int i) {
     map_range(pt, 0x00100000, 16, PTE_PRESENT | PTE_WRITE);
     map_range(pt, 0x007F8000, 8, PTE_PRESENT | PTE_WRITE);
     map_range(pt, STACK_PHYS, NPROC * STACK_PAGES, PTE_PRESENT | PTE_WRITE);
+
+    // stack loop
     for (j = 0; j < STACK_PAGES; j++)
         mmu_map(pt, 0x007F0000 + j * PAGE_SIZE,
                 STACK_PHYS + i * 0x8000 + j * PAGE_SIZE,
                 PTE_PRESENT | PTE_WRITE | PTE_USER);
+
+    // all program images at their physical addresses, kernel only
+    map_range(pt, CODE_PHYS, NPROC * CODE_PAGES, PTE_PRESENT | PTE_WRITE);
+    // this process's own program at USER_BASE
+    for (j = 0; j < CODE_PAGES; j++)
+            mmu_map(pt, USER_BASE + j * PAGE_SIZE,
+                    proc_code_phys(i) + j * PAGE_SIZE,
+                    PTE_PRESENT | PTE_WRITE | PTE_USER);
+
+
 }
 
 int proc_new(int entry) {
@@ -65,6 +87,7 @@ int proc_new(int entry) {
             proc_sp[i] = USER_SP;
             proc_lr[i] = 0;
             proc_parent[i] = -1;
+            proc_size[i] = 0;
             proc_psr[i] = MODE_USR;
             proc_state[i] = P_RUN;
             return i;
@@ -129,6 +152,8 @@ int user_ok(int addr, int len) {
         return len <= 0x00020000 - addr;
     if (addr >= USER_STACK && addr < USER_SP)
         return len <= USER_SP - addr;
+    if (addr >= USER_BASE && addr < USER_BASE + CODE_SIZE)
+        return len <= USER_BASE + CODE_SIZE - addr;
     return 0;
 }
 
@@ -170,6 +195,12 @@ int proc_fork() {
     src = (int *)proc_stack(cur);
     dst = (int *)proc_stack(child);
     for (k = (sp - USER_STACK) / 4; k < STACK_SIZE / 4; k++)
+        dst[k] = src[k];
+
+    proc_size[child] = proc_size[cur];
+    src = (int *)proc_code_phys(cur);
+    dst = (int *)proc_code_phys(child);
+    for (k = 0; k < (0x54 + proc_size[cur]) / 4; k++)
         dst[k] = src[k];
 
     frame = (int *)svc_frame();
@@ -239,4 +270,81 @@ int proc_wait(int status) {
     proc_save(frame);
     proc_state[cur] = P_WAIT;
     return proc_switch();
+}
+
+int copy_name(int addr) {
+    int k;
+    char *s;
+    for (k = 0; k < 16; k++) {
+        if (!user_ok(addr + k, 1))
+            return 0;
+        s = (char *)(addr + k);
+        exec_name[k] = *s;
+        if (exec_name[k] == 0)
+            return 1;
+    }
+    return 0;
+}
+
+int name_eq(char *name) {
+    int k;
+    for (k = 0; k < 16; k++) {
+        if (name[k] != exec_name[k])
+            return 0;
+        if (name[k] == 0)
+            return 1;
+    }
+    return 1;
+}
+
+// image offset from the table, size in bytes
+int prog_find() {
+    int *t;
+    int i;
+    int entry;
+    t = (int *)prog_table();
+    for (i = 0; i < t[0]; i++) {
+        entry = prog_table() + 4 + i * 24;
+        if (name_eq((char *)entry))
+            return entry;
+    }
+    return 0;
+}
+
+int proc_exec(int name) {
+    int entry;
+    int *e;
+    int size;
+    int k;
+    int a;
+    int *src;
+    int *dst;
+    int *frame;
+
+    if (!copy_name(name))
+        return -1;
+    entry = prog_find();
+    if (entry == 0)
+        return -1;
+    e = (int *)entry;
+    size = e[5];
+    if (0x54 + size > CODE_SIZE)
+        return -1;
+
+    a = prog_table() + e[4];
+    src = (int *) a;
+    a = proc_code_phys(cur) + 0x54;
+    dst = (int *)a;
+    for (k = 0; k < size / 4; k++)
+        dst[k] = src[k];
+    proc_size[cur] = size;
+
+    frame = (int *)svc_frame();
+    for (k = 0; k < FRAME_WORDS; k++)
+        frame[k] = 0;
+    frame[13] = USER_ENTRY + 4;
+    set_user_sp(USER_SP);
+    set_user_lr(0);
+    set_spsr(MODE_USR);
+    return 0;
 }

@@ -6,6 +6,10 @@ int fork() {
     return syscall(SYS_FORK, 0, 0, 0);
 }
 
+int exec(char *name) {
+    return syscall(SYS_EXECVE, (int)name, 0, 0);
+}
+
 int wait(int *status) {
     return syscall(SYS_WAIT, (int) status, 0, 0);
 }
@@ -84,6 +88,15 @@ void user_main() {
     if (wait(&status) != pid || status != 7)
         bad = 1;
 
+    pid = fork();
+    if (pid == 0) {
+        exec("hello");
+        exit(99);
+    }
+    if (wait(&status) != pid || status != 42)
+        bad = 1;
+    if (exec("nope") != -1)
+        bad = 1;
     if (write(STDOUT, (char *)0x00100000, 1) != -1)
         bad = 1;
 
