@@ -14,3 +14,5 @@
 #define STDIN 0 
 #define STDOUT 1 
 #define STDERR 2
+#define PROT_READ 1
+#define PROT_WRITE 2

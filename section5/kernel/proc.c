@@ -56,7 +56,9 @@ void proc_map(int i) {
     map_range(pt, 0x00010000, 16, PTE_PRESENT | PTE_WRITE | PTE_USER);
     map_range(pt, 0x00100000, 16, PTE_PRESENT | PTE_WRITE);
     map_range(pt, 0x007F8000, 8, PTE_PRESENT | PTE_WRITE);
+    map_range(pt, POOL_PHYS, POOL_PAGES, PTE_PRESENT | PTE_WRITE);
     map_range(pt, STACK_PHYS, NPROC * STACK_PAGES, PTE_PRESENT | PTE_WRITE);
+
 
     // stack loop
     for (j = 0; j < STACK_PAGES; j++)
@@ -159,17 +161,46 @@ int user_ok(int addr, int len) {
 
 
 int proc_switch() {
-    int next;
     int *frame;
-    next = proc_next();
-    if (next < 0) {
-        kputs("all processes exited\n");
-        uflush();
-        halt();
-    }
     frame = (int *)svc_frame();
-    proc_load(next, frame);
+    proc_load(proc_next_or_halt(), frame);
     return frame[0];
+}
+
+void proc_end(int code) {
+    int i;
+    int parent;
+
+    for (i = 0; i < NPROC; i++) {
+        if (proc_state[i] != P_FREE && proc_parent[i] == cur) {
+            proc_parent[i] = -1;
+            if (proc_state[i] == P_DEAD)
+                proc_state[i] = P_FREE;
+        }
+    }
+    proc_free_pages(cur);
+
+    parent = proc_parent[cur];
+    proc_code[cur] = code;
+    if (parent < 0) {
+        proc_state[cur] = P_FREE;
+    } else {
+        proc_state[cur] = P_DEAD;
+        if (proc_state[parent] == P_WAIT)
+            proc_state[parent] = P_RUN;
+    }
+}
+
+int proc_exit(int code) {
+    proc_end(code);
+    return proc_switch();
+}
+
+void proc_kill(int *frame, int is_data) {
+    proc_end(-1);
+    proc_load(proc_next_or_halt(), frame);
+    if (is_data)
+        frame[13] = frame[13] + 4;
 }
 
 int proc_fork() {
@@ -179,6 +210,11 @@ int proc_fork() {
     int *frame;
     int *src;
     int *dst;
+    int va;
+    int pte;
+    int phys;
+    int j;
+    int a;
 
     sp = get_user_sp();
     if (sp < USER_STACK || sp > USER_SP || (sp & 3) != 0)
@@ -203,6 +239,24 @@ int proc_fork() {
     for (k = 0; k < (0x54 + proc_size[cur]) / 4; k++)
         dst[k] = src[k];
 
+    for (k = 0; k < MMAP_PAGES; k++) {
+        proc_mpage[child * MMAP_PAGES + k] = proc_mpage[cur * MMAP_PAGES + k];
+        va = MMAP_BASE + k * PAGE_SIZE;
+        pte = pte_of(cur, va);
+        if (pte & PTE_PRESENT) {
+            phys = page_alloc();
+            if (phys == 0) {
+                proc_free_pages(child);
+                return -1;
+            }
+            a = pte & 0xFFFFF000;
+            src = (int *)a;
+            dst = (int *)phys;
+            for (j = 0; j < 1024; j++)
+                dst[j] = src[j];
+            pte_set(child, va, phys | (pte & 0xFFF));
+        }
+    }
     frame = (int *)svc_frame();
     for (k = 0; k < FRAME_WORDS; k++)
         proc_frame[child * FRAME_WORDS + k] = frame[k];
@@ -216,28 +270,15 @@ int proc_fork() {
     return child + 1;
 }
 
-int proc_exit(int code) {
-    int i;
-    int parent;
-
-    for (i = 0; i < NPROC; i++) {
-        if (proc_state[i] != P_FREE && proc_parent[i] == cur) {
-            proc_parent[i] = -1;
-            if (proc_state[i] == P_DEAD)
-                proc_state[i] = P_FREE;
-        }
+int proc_next_or_halt() {
+    int next;
+    next = proc_next();
+    if (next < 0) {
+        kputs("all processes exited\n");
+        uflush();
+        halt();
     }
-
-    parent = proc_parent[cur];
-    proc_code[cur] = code;
-    if (parent < 0) {
-        proc_state[cur] = P_FREE;
-    } else {
-        proc_state[cur] = P_DEAD;
-        if (proc_state[parent] == P_WAIT)
-            proc_state[parent] = P_RUN;
-    }
-    return proc_switch();
+    return next;
 }
 
 int proc_wait(int status) {

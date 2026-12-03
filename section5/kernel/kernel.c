@@ -6,6 +6,7 @@
 #include "syscall.c"
 #include "trap.c"
 #include "user.c"
+#include "vm.c"
 #include "proc.c"
 
 #define PT 0x0010C000
