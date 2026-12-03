@@ -25,6 +25,12 @@ int on_syscall(int n, int a, int b, int c) {
         return proc_exec(a);
     if (n == SYS_WAIT)
         return proc_wait(a);
+    if (n == SYS_MMAP)
+        return proc_mmap(a, b);
+    if (n == SYS_MUNMAP)
+        return proc_munmap(a, b);
+    if (n == SYS_MPROTECT)
+        return proc_mprotect(a, b, c);
     kprintf("unknown syscall %d\n", n);
     return -1;
 }

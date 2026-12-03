@@ -19,6 +19,18 @@ int exec(char *name) {
     return syscall(SYS_EXECVE, (int)name, 0, 0);
 }
 
+int mmap(int len, int prot) {
+    return syscall(SYS_MMAP, len, prot, 0);
+}
+
+int munmap(int addr, int len) {
+    return syscall(SYS_MUNMAP, addr, len, 0);
+}
+
+int mprotect(int addr, int len, int prot) {
+    return syscall(SYS_MPROTECT, addr, len, prot);
+}
+
 int ustrlen(char *s) {
     int n;
     n = 0;
