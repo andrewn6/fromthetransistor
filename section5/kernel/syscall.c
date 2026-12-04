@@ -1,6 +1,8 @@
 int sys_write(int fd, char *buf, int len) {
     int i;
-    if (fd != STDOUT && fd != STDERR)
+    int f;
+    f = fd_file(fd);
+    if (f < 0 || file_type[f] != F_CONSOLE)
         return -1;
     if (!user_ok((int)buf, len))
         return -1;
@@ -14,11 +16,80 @@ int sys_exit(int code) {
     return proc_exit(code);
 }
 
+// nothing arrived yet: rewind to the svc and let another process run, it
+// retries when we're scheduled again. once a byte is in, read the rest of the
+// line without yielding, since the uart only holds one byte
+int sys_read(int fd, char *buf, int len) {
+    int f;
+    int n;
+    int c;
+    int *stat;
+    int *frame;
+
+    f = fd_file(fd);
+    if (f < 0 || file_type[f] != F_CONSOLE)
+        return -1;
+    if (!user_ok((int)buf, len))
+        return -1;
+    if (len == 0)
+        return 0;
+
+    stat = (int *)UART_STAT;
+    if ((*stat & RX_VALID) == 0) {
+        frame = (int *)svc_frame();
+        frame[13] = frame[13] - 4;
+        proc_save(frame);
+        return proc_switch();
+    }
+
+    n = 0;
+    while (n < len) {
+        c = ugetc();
+        buf[n] = c;
+        n++;
+        if (c == '\n')
+            break;
+    }
+    return n;
+}
+
+int sys_open(int name) {
+    int f;
+    int fd;
+    if (!copy_name(name))
+        return -1;
+    if (!name_eq("console"))
+        return -1;
+    f = file_alloc(F_CONSOLE);
+    if (f < 0)
+        return -1;
+    fd = fd_alloc(f);
+    if (fd < 0)
+        file_put(f);
+    return fd;
+}
+
+int sys_close(int fd) {
+    int f;
+    f = fd_file(fd);
+    if (f < 0)
+        return -1;
+    file_put(f);
+    proc_fd[cur * NFD + fd] = 0;
+    return 0;
+}
+
 int on_syscall(int n, int a, int b, int c) {
     if (n == SYS_WRITE)
         return sys_write(a, (char *)b, c);
     if (n == SYS_EXIT)
         return sys_exit(a);
+    if (n == SYS_READ)
+        return sys_read(a, (char *)b, c);
+    if (n == SYS_OPEN)
+        return sys_open(a);
+    if (n == SYS_CLOSE)
+        return sys_close(a);
     if (n == SYS_FORK)
         return proc_fork();
     if (n == SYS_EXECVE)

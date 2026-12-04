@@ -59,6 +59,14 @@ void user_main() {
     int bad;
 
     bad = 0;
+    pid = fork();
+    if (pid == 0) {
+        exec("consoletest");
+        exit(99);
+    }
+    if (wait(&status) != pid || status != 0)
+        bad = 1;
+
     for (i = 1; i <= 2; i++) {
         pid = fork();
         if (pid == 0)

@@ -19,7 +19,8 @@
 // run:
 //   ./obj_dir_cpu/cpu_sim ../section4/build/cputest.bin 0x10054
 //   ./obj_dir_cpu/cpu_sim ../section4/build/uarttest.bin 0x10054 --uart ping
-//     (--uart feeds the text plus '\n' into the rx pin and skips the
+//     (--uart feeds the text plus '\n' into the rx pin, from start_cycle
+//      if given, else 200000, and skips the
 //      cputest checks. anything the cpu sends on tx is printed.)
 #include <verilated.h>
 #include "Vsoc.h"
@@ -27,6 +28,7 @@
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
+#include <cstdlib>
 
 static const uint32_t SRAM_BASE = 0x00010000, SRAM_SIZE = 0x00100000;
 static const uint32_t STK_BASE  = 0x007F0000, STK_SIZE  = 0x00010000;
@@ -285,10 +287,10 @@ struct BootHost {
 
 int main(int argc, char** argv) {
   Verilated::commandArgs(argc, argv);
-  bool uart_mode = argc == 5 && strcmp(argv[3], "--uart") == 0;
+  bool uart_mode = (argc == 5 || argc == 6) && strcmp(argv[3], "--uart") == 0;
   bool eth_mode = argc == 5 && strcmp(argv[3], "--eth") == 0;
   if (argc != 3 && !uart_mode && !eth_mode) {
-    printf("usage: cpu_sim image.bin entry [--uart text | --eth inject]\n");
+    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject]\n");
     return 1;
   }
 
@@ -310,7 +312,7 @@ int main(int argc, char** argv) {
   if (uart_mode) {
     static char line[256];
     snprintf(line, sizeof(line), "%s\n", argv[4]);
-    rxd.load(line, 200000);
+    rxd.load(line, argc == 6 ? strtoull(argv[5], 0, 10) : 200000);
   }
   TxDecoder txd;
   PhyLoopback phy;

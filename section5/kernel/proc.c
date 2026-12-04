@@ -90,6 +90,7 @@ int proc_new(int entry) {
             proc_lr[i] = 0;
             proc_parent[i] = -1;
             proc_size[i] = 0;
+            fd_init(i);
             proc_psr[i] = MODE_USR;
             proc_state[i] = P_RUN;
             return i;
@@ -179,7 +180,8 @@ void proc_end(int code) {
         }
     }
     proc_free_pages(cur);
-
+    fd_close_all(cur);
+    
     parent = proc_parent[cur];
     proc_code[cur] = code;
     if (parent < 0) {
@@ -266,6 +268,7 @@ int proc_fork() {
     proc_lr[child] = get_user_lr();
     proc_psr[child] = get_spsr();
     proc_parent[child] = cur;
+    fd_fork(child);
     proc_state[child] = P_RUN;
     return child + 1;
 }

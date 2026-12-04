@@ -3,6 +3,7 @@
 #include "../../section4/uart.h"
 #include "console.c"
 #include "syscall.h"
+#include "file.c"
 #include "syscall.c"
 #include "trap.c"
 #include "user.c"

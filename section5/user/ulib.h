@@ -2,6 +2,18 @@ int write(int fd, char *buf, int len) {
     return syscall(SYS_WRITE, fd, (int)buf, len);
 }
 
+int read(int fd, char *buf, int len) {
+    return syscall(SYS_READ, fd, (int)buf, len);
+}
+
+int open(char *name) {
+    return syscall(SYS_OPEN, (int)name, 0, 0);
+}
+
+int close(int fd) {
+    return syscall(SYS_CLOSE, fd, 0, 0);
+}
+
 void exit(int code) {
     syscall(SYS_EXIT, code, 0, 0);
     while (1) { }
