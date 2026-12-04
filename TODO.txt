@@ -43,14 +43,27 @@
     - [x] user.c: first user program, only talks through syscalls
     - [x] kernel.c: main, includes the above once, installs traps, drops to user
     - [x] build: cd section4 && uv run build.py ../section5/kernel/kernel.c kernel.elf && cd .. && ./obj_dir_cpu/cpu_sim section4/build/kernel.bin 0x10054
-  - [ ] processes: process table, page table per process, fork, exit, wait
+  - [x] processes: process table, page table per process, fork, exit, wait
     - [x] proc.c: process table, page table + user stack per process, round-robin switch on the timer tick (a/b interleave, all processes exited)
-    - [ ] svc stub passes the handler a frame, so a syscall can switch processes (exit spins until the next tick for now)
-    - [ ] fork: copy the slot, page table and stack; parent gets the pid, child gets 0
-    - [ ] exit/wait: keep the exit code, switch away at once; wait sleeps until a child exits
-    - [ ] test: fork a few children, parent waits for each and prints its code
-  - [ ] execve: load a program into a fresh address space
-  - [ ] mmap/munmap/mprotect on mmu_map + the abort handler
+    - [x] svc stub saves the irq-shaped frame (r0-r12, lr = resume + 4) at SVC_FRAME 0x10044, so a syscall can switch processes
+    - [x] fork: copy the slot, page table, used stack and program image; parent gets the pid (slot + 1), child gets 0
+    - [x] exit/wait: zombie keeps its code until the parent waits, exit switches away at once; wait sleeps by rewinding to the svc
+    - [x] test: user_main forks two children, waits for both, slot reuse, table full, bad pointer (FORK OK)
+    - [x] user_ok: write/wait/exec check user pointers, the kernel no longer faults on them
+    - [ ] user.c: print_digit uses "123456789" (missing 0, digits print one high), "repead" typo
+  - [x] execve: load a program into a fresh address space
+    - [x] build.py --user links at 0x400000 with USER_START (main's return becomes exit), --prog name=file.bin bundles programs into the kernel's .progs table
+    - [x] section5/user/ulib.h syscall wrappers, hello.c (exit 42)
+    - [x] proc_exec: copy the image to the process's own 64k at CODE_PHYS 0x20000 + slot * 0x10000, mapped at 0x400000, reset regs and stack
+    - [x] build: cd section4 && uv run build.py --user ../section5/user/hello.c hello.elf && uv run build.py ../section5/kernel/kernel.c kernel.elf --prog hello=build/hello.bin && ../obj_dir_cpu/cpu_sim build/kernel.bin 0x10054
+    - note: the kernel image must stay under 64k (program memory starts at 0x20000); NPROC is 3
+  - [x] commit the fork/exit/wait and execve work
+  - [x] mmap/munmap/mprotect on mmu_map + the abort handler
+    - [x] vm.c: 16-page mmap window at 0x500000 per process, pages come from a 48-page pool at 0x50000, zeroed on alloc
+    - [x] demand paging: mmap only reserves, the first touch faults a page in (proc_fault)
+    - [x] fork copies the mmap pages, exit frees them
+    - [x] user faults no longer panic: the process is killed with status -1
+    - [x] test: mmaptest.c (zeroed pages, fork copy, mprotect read-only, munmap) run via exec from user_main (MMAP OK)
   - [ ] files: open/read/write/close, console first, then fat
 - [ ] sd card (verilog) and its driver
 - [ ] fat
