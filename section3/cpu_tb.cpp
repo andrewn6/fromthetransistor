@@ -31,6 +31,7 @@
 #include <cstdlib>
 
 static const uint32_t SRAM_BASE = 0x00010000, SRAM_SIZE = 0x00100000;
+static const uint32_t DISK_BASE = 0x000C0000, DISK_SIZE = 0x00040000;
 static const uint32_t STK_BASE  = 0x007F0000, STK_SIZE  = 0x00010000;
 static const uint32_t RESULTS   = 0x00100000;
 
@@ -287,10 +288,19 @@ struct BootHost {
 
 int main(int argc, char** argv) {
   Verilated::commandArgs(argc, argv);
+
+  // --disk img (last two args): the ramdisk the kernel's fat.c reads,
+  // until there's an sd card
+  const char* disk = 0;
+  if (argc >= 5 && strcmp(argv[argc - 2], "--disk") == 0) {
+    disk = argv[argc - 1];
+    argc -= 2;
+  }
+
   bool uart_mode = (argc == 5 || argc == 6) && strcmp(argv[3], "--uart") == 0;
   bool eth_mode = argc == 5 && strcmp(argv[3], "--eth") == 0;
   if (argc != 3 && !uart_mode && !eth_mode) {
-    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject]\n");
+    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject] [--disk img]\n");
     return 1;
   }
 
@@ -302,6 +312,14 @@ int main(int argc, char** argv) {
   size_t n = fread(mem_ptr(entry, 4, "image"), 1, SRAM_BASE + SRAM_SIZE - entry, f);
   fclose(f);
   printf("loaded %zu bytes at 0x%08x, entry 0x%08x\n", n, entry, entry);
+
+  if (disk) {
+    FILE* d = fopen(disk, "rb");
+    if (!d) { printf("FATAL: cannot open %s\n", disk); return 1; }
+    size_t dn = fread(mem_ptr(DISK_BASE, 4, "disk"), 1, DISK_SIZE, d);
+    fclose(d);
+    printf("disk %zu bytes at 0x%08x\n", dn, DISK_BASE);
+  }
 
   // trampoline at the reset vector: b entry
   uint32_t off = (entry - (0x10000 + 8)) >> 2;
