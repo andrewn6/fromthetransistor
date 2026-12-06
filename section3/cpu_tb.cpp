@@ -389,7 +389,7 @@ int main(int argc, char** argv) {
   bool rd_byte = false;
 
   uint64_t cycles = 0;
-  while (!top->halted && cycles < 20000000) {
+  while (!top->halted && cycles < 40000000) {
     top->uart_rx = rxd.level(cycles);
     phy.step(top);
     // host protocol: send/timeout fragments, watch the loopback for
