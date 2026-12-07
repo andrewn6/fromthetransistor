@@ -27,10 +27,12 @@ int sys_read(int fd, char *buf, int len) {
     int *frame;
 
     f = fd_file(fd);
-    if (f < 0 || file_type[f] != F_CONSOLE)
+    if (f < 0) 
         return -1;
     if (!user_ok((int)buf, len))
         return -1;
+    if (file_type[f] == F_FAT)
+        return fat_read(f, buf, len);
     if (len == 0)
         return 0;
 
@@ -59,7 +61,9 @@ int sys_open(int name) {
     if (!copy_name(name))
         return -1;
     if (!name_eq("console"))
-        return -1;
+        f = file_alloc(F_CONSOLE);
+    else 
+        f = fat_open();
     f = file_alloc(F_CONSOLE);
     if (f < 0)
         return -1;
