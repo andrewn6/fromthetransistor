@@ -9,6 +9,7 @@
 #include "user.c"
 #include "vm.c"
 #include "proc.c"
+#include "fat.c"
 
 #define PT 0x0010C000
 #define USER_SP 0x007F8000
@@ -33,6 +34,7 @@ int main() {
     map_range(pt, 0x00100000, 16, PTE_PRESENT | PTE_WRITE);
     map_range(pt, 0x007F0000, 8, PTE_PRESENT | PTE_WRITE | PTE_USER);
     map_range(pt, 0x007F8000, 8, PTE_PRESENT | PTE_WRITE);
+    map_range(pt, DISK_BASE, DISK_PAGES, PTE_PRESENT | PTE_WRITE);
 
     on_svc((int)&on_syscall);
     on_irq((int)&on_tick);
@@ -40,6 +42,7 @@ int main() {
     mmu_switch(pt);
     mmu_enable();
     kputs("kernel: paging on\n");
+    fat_mount();
     
     proc_new((int)&user_main);
 

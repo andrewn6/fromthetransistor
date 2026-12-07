@@ -57,6 +57,7 @@ void proc_map(int i) {
     map_range(pt, 0x00100000, 16, PTE_PRESENT | PTE_WRITE);
     map_range(pt, 0x007F8000, 8, PTE_PRESENT | PTE_WRITE);
     map_range(pt, POOL_PHYS, POOL_PAGES, PTE_PRESENT | PTE_WRITE);
+    map_range(pt, DISK_BASE, DISK_PAGES, PTE_PRESENT | PTE_WRITE);
     map_range(pt, STACK_PHYS, NPROC * STACK_PAGES, PTE_PRESENT | PTE_WRITE);
 
 

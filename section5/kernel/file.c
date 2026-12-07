@@ -2,6 +2,10 @@
 #define NFILE 16 
 #define F_CONSOLE 1
 
+#define F_FAT 2
+#define DISK_BASE 0x000C0000
+#define DISK_PAGES 64
+
 int file_type[16];
 int file_ref[16];
 int proc_fd[24];    // NPROC * NFD: file index + 1, 0 means closed
