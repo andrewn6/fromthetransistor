@@ -2,10 +2,12 @@ int sys_write(int fd, char *buf, int len) {
     int i;
     int f;
     f = fd_file(fd);
-    if (f < 0 || file_type[f] != F_CONSOLE)
+    if (f < 0) 
         return -1;
     if (!user_ok((int)buf, len))
         return -1;
+    if (file_type[f] == F_FAT)
+        return fat_write(f, buf, len);
     for (i = 0; i < len; i++)
         uputc(buf[i]);
     return len;
@@ -55,16 +57,15 @@ int sys_read(int fd, char *buf, int len) {
     return n;
 }
 
-int sys_open(int name) {
+int sys_open(int name, int flags) {
     int f;
     int fd;
     if (!copy_name(name))
         return -1;
-    if (!name_eq("console"))
+    if (name_eq("console"))
         f = file_alloc(F_CONSOLE);
-    else 
-        f = fat_open();
-    f = file_alloc(F_CONSOLE);
+    else
+        f = file_open(flags & O_CREATE);
     if (f < 0)
         return -1;
     fd = fd_alloc(f);
@@ -91,7 +92,7 @@ int on_syscall(int n, int a, int b, int c) {
     if (n == SYS_READ)
         return sys_read(a, (char *)b, c);
     if (n == SYS_OPEN)
-        return sys_open(a);
+        return sys_open(a, b);
     if (n == SYS_CLOSE)
         return sys_close(a);
     if (n == SYS_FORK)

@@ -14,6 +14,10 @@ int close(int fd) {
     return syscall(SYS_CLOSE, fd, 0, 0);
 }
 
+int create(char *name) {
+    return syscall(SYS_OPEN, (int)name, O_CREATE, 0);
+}
+
 void exit(int code) {
     syscall(SYS_EXIT, code, 0, 0);
     while (1) { }
@@ -54,3 +58,4 @@ int ustrlen(char *s) {
 void print(char *s) {
     write(STDOUT, s, ustrlen(s));
 }
+

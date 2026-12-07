@@ -111,6 +111,14 @@ void user_main() {
     }
     if (wait(&status) != pid || status != 0)
         bad = 1;
+
+    pid = fork();
+    if (pid == 0) {
+        exec("fattest");
+        exit(99);
+    }
+    if (wait(&status) != pid || status != 0)
+        bad = 1;
     if (exec("nope") != -1)
         bad = 1;
     if (write(STDOUT, (char *)0x00100000, 1) != -1)

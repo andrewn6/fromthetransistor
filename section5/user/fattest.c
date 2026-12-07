@@ -22,8 +22,6 @@ int main() {
         bad = 1;
     if (read(fd, buf, 64) != 0)
         bad = 1;            // eof
-    if (write(fd, buf, 1) != -1)
-        bad = 1;            // read-only for now
     close(fd);
 
     // big.txt is 1300 bytes over 3 clusters, byte i is 'a' + i % 26
@@ -48,6 +46,46 @@ int main() {
 
     if (open("missing.txt") != -1)
         bad = 1;
+
+    // create a file and write 10 chunks of 64 bytes, chunk k all '0' + k.
+    // 640 bytes, so the chain has to grow into a second cluster
+    if (open("new.txt") != -1)
+        bad = 1;
+    fd = create("new.txt");
+    for (n = 0; n < 10; n++) {
+        for (i = 0; i < 64; i++)
+            buf[i] = '0' + n;
+        if (write(fd, buf, 64) != 64)
+            bad = 1;
+    }
+    close(fd);
+
+    // read it back through a fresh open
+    fd = open("NEW.TXT");
+    total = 0;
+    n = read(fd, buf, 64);
+    while (n == 64) {
+        for (i = 0; i < 64; i++) {
+            if (buf[i] != '0' + total / 64)
+                bad = 1;
+        }
+        total = total + n;
+        n = read(fd, buf, 64);
+    }
+    if (fd < 0 || n != 0 || total != 640)
+        bad = 1;
+    close(fd);
+
+    // writing into an existing file overwrites from the start
+    fd = open("hello.txt");
+    if (write(fd, "j", 1) != 1)
+        bad = 1;
+    close(fd);
+    fd = open("hello.txt");
+    n = read(fd, buf, 64);
+    if (n != 15 || buf[0] != 'j' || buf[1] != 'e')
+        bad = 1;
+    close(fd);
 
     if (bad == 0)
         print("FAT OK\n");

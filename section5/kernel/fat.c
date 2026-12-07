@@ -5,11 +5,15 @@ int root_start;
 int root_count;
 int data_start;
 int clus_size;
+int fat_size;
+int nfats;
+int nclus;
 char fat_name[11];
 
 int file_clus[16];
 int file_size[16];
 int file_off[16];
+int file_dir[16];
 
 char *disk_sector(int lba) {
     return (char *)(DISK_BASE + lba * SECTOR);
@@ -34,8 +38,11 @@ void fat_mount() {
     clus_size = b[13] * SECTOR;
     fat_start = rd16(b + 14);
     root_count = rd16(b + 17);
-    root_start = fat_start + b[16] * rd16(b + 22);
+    nfats = b[16];
+    fat_size = rd16(b + 22);
+    root_start = fat_start + nfats * fat_size;
     data_start = root_start + root_count * 32 / SECTOR;
+    nclus = (rd16(b + 19) - data_start) * SECTOR / clus_size + 2;
     kprintf("fat: %d root entries, data at sector %d\n", root_count, data_start);
 }
 
@@ -94,31 +101,149 @@ int name_match(char *e) {
     return 1;
 }
 
-int fat_open() {
-    int i;
+void wr16(char *p, int v) {
+    p[0] = v & 0xFF;
+    p[1] = (v >> 8) & 0xFF;
+}
+
+void wr32(char *p, int v) {
+    wr16(p, v);
+    wr16(p + 2, v >> 16);
+}
+
+char *fat_dirent(int i) {
+    return disk_sector(root_start + i * 32 / SECTOR) + i * 32 % SECTOR;
+}
+
+// open file for root directory entry i
+int fat_file(int i) {
     int f;
     char *e;
+    f = file_alloc(F_FAT);
+    if (f < 0)
+        return -1;
+    e = fat_dirent(i);
+    file_dir[f] = i;
+    file_clus[f] = rd16(e + 26);
+    file_size[f] = rd32(e + 28);
+    file_off[f] = 0;
+    return f;
+}
+
+int file_open(int create) {
+    int i;
+    int k;
+    int empty;
+    char *e;
     to83();
+    empty = -1;
     for (i = 0; i < root_count; i++) {
-        e = disk_sector(root_start + i * 32 / SECTOR) + i * 32 % SECTOR;
-        if (e[0] == 0)
-            return -1;
-        if (e[0] != 0xE5 && (e[11] & 0x18) == 0 && name_match(e)) {
-            f = file_alloc(F_FAT);
-            if (f < 0)
-                return -1;
-            file_clus[f] = rd16(e + 26);
-            file_size[f] = rd32(e + 28);
-            file_off[f] = 0;
-            return f;
+        e = fat_dirent(i);
+        if (e[0] == 0 || e[0] == 0xE5) {
+            if (empty < 0) 
+                empty = i;
+            if (e[0] == 0)
+                break;
+        } else if ((e[11] & 0x18) == 0 && name_match(e)) {
+            return fat_file(i);
+        }
+    }
+    if (!create || empty < 0)
+        return -1;
+    e = fat_dirent(empty);
+    for (k = 0; k < 11; k++)
+        e[k] = fat_name[k];
+    e[11] = 0x20;
+    for (k = 12; k < 32; k++)
+        e[k] = 0;
+    return fat_file(empty);
+}
+
+// one fat byte into every copy of that 
+void fat_put(int off, int v) {
+    int i;
+    char *p;
+    for (i = 0; i < nfats; i++) {
+        p = disk_sector(fat_start + i * fat_size + off / SECTOR);
+        p[off % SECTOR] = v;
+    }
+}
+
+void fat_set(int c, int v) {
+    int off;
+    off = c + c / 2;
+    if (c & 1) {
+        fat_put(off, (fat_byte(off) & 0x0F) | ((v << 4) & 0xF0));
+        fat_put(off + 1, (v >> 4) & 0xFF);
+    } else {
+        fat_put(off, v & 0xFF);
+        fat_put(off + 1, (fat_byte(off + 1) & 0xF0) | ((v >> 8) & 0x0F));
+    }
+}
+
+// first free claster, -1 when disk is full
+int fat_alloc() {
+    int c;
+    for (c = 2; c < nclus; c++) {
+        if (fat_next(c) == 0) {
+            fat_set(c, 0xFFF);
+            return c;
         }
     }
     return -1;
 }
 
+int fat_wclus(int f) {
+    int c;
+    if (file_clus[f] == 0) {
+        c = fat_alloc();
+        if (c < 0)
+            return -1;
+        file_clus[f] = c;
+        wr16(fat_dirent(file_dir[f]) + 26, c);
+    } else if (file_off[f] % clus_size == 0 && file_off[f] > 0) {
+        c = fat_next(file_clus[f]);
+        if (c >= 0xFF8) {
+            c = fat_alloc();
+            if (c < 0)
+                return -1;
+            fat_set(file_clus[f], c);
+        }
+        file_clus[f] = c;
+    }
+    return file_clus[f];
+}
+
+int fat_write(int f, char *buf, int len) {
+    int n;
+    int pos;
+    int k;
+    char *s;
+    n = 0;
+    while (n < len) {
+        if (fat_wclus(f) < 0)
+            break;
+        pos = file_off[f] % clus_size;
+        s = disk_sector(data_start + (file_clus[f] - 2) * clus_size / SECTOR + pos / SECTOR);
+        k = pos % SECTOR;
+        while (k < SECTOR && n < len) {
+            s[k] = buf[n];
+            k++;
+            n++;
+            file_off[f] = file_off[f] + 1;
+        }
+    }
+    if (file_off[f] > file_size[f]) {
+        file_size[f] = file_off[f];
+        wr32(fat_dirent(file_dir[f]) + 28, file_size[f]);
+    }
+    return n;
+}
+
 int fat_read(int f, char *buf, int len) {
     int n;
     int pos;
+    int k;
     char *s;
     n = 0;
     while (n < len && file_off[f] < file_size[f]) {
@@ -126,9 +251,13 @@ int fat_read(int f, char *buf, int len) {
         if (pos == 0 && file_off[f] > 0)
             file_clus[f] = fat_next(file_clus[f]);
         s = disk_sector(data_start + (file_clus[f] - 2) * clus_size / SECTOR + pos / SECTOR);
-        buf[n] = s[pos % SECTOR];
-        n++;
-        file_off[f] = file_off[f] + 1;
+        k = pos % SECTOR;
+        while (k < SECTOR && n < len && file_off[f] < file_size[f]) {
+            buf[n] = s[k];
+            k++;
+            n++;
+            file_off[f] = file_off[f] + 1;
+        }
     }
     return n;
 }
