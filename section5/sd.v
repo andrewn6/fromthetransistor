@@ -1,13 +1,13 @@
 `timescale 1ns / 1ps 
 
-module sd_driver #(
+module sd #(
   parameter HALF = 63
 ) (
   input wire clk,
   input wire reset,
   
   // card pins, spi mode
-  output wire sd_cs,
+  output reg sd_cs,
   output wire sd_mosi,
   input wire sd_miso,
   output reg sd_sclk,
@@ -16,10 +16,15 @@ module sd_driver #(
   
   // block interfaces, number, idle/ready
   input wire [31:0] address, 
-  output ready,
-  
+  output wire ready,
+
   input wire rd,
-  output reg [7:0] din,
+  output reg [7:0] dout,
+  output reg byte_available,
+  input wire byte_ack,
+
+  input wire wr,
+  input wire [7:0] din,
   input wire din_valid,
   output reg ready_for_next_byte,
 
@@ -39,7 +44,7 @@ module sd_driver #(
              S_RD_DATA = 5'd10,
              S_RD_BYTE = 5'd11,
              S_RD_CRC = 5'd12,
-             D_WR_TOKEN = 5'd13,
+             S_WR_TOKEN = 5'd13,
              S_WR_DATA = 5'd14,
              S_WR_CRC = 5'd15,
              S_WR_RESP = 5'd16,
@@ -196,7 +201,105 @@ module sd_driver #(
             ccs <= resp[30];
             state <= S_IDLE;
           end 
+          
+          S_IDLE: begin
+            if (rd)
+              command(6'd17, card_addr, 8'hFF, 3'd0, S_RD_TOKEN);
+            else if (wr)
+              command(6'd24, card_addr, 8'hFF, 3'd0, S_WR_TOKEN);
+          end 
 
+          S_RD_TOKEN: begin 
+            if (n == 10'd0 && r1 != 8'h00) begin 
+              state <= S_ERROR;
+            end else if (n != 10'd0 && rx == 8'hFE) begin
+              n <= 10'd0;
+              state <= S_RD_DATA;
+            end else begin 
+              n <= 10'd1;
+              send(8'hFF);
+            end 
+          end 
+          S_RD_DATA: begin 
+            send(8'hFF);
+            state <= S_RD_BYTE;
+          end 
+          S_RD_BYTE: begin 
+            if (!byte_available) begin 
+                dout <= rx;
+                byte_available <= 1'b1;
+            end else if (byte_ack) begin 
+              byte_available <= 1'b0;
+              n <= n + 10'd1;
+              if (n == 10'd511) begin 
+                n <= 10'd0;
+                state <= S_RD_CRC;
+              end else begin
+                state <= S_RD_DATA;
+              end 
+            end 
+          end 
+          S_RD_CRC: begin 
+            if (n == 10'd2) begin 
+                state <= S_IDLE;
+            end else begin 
+              n <= n + 10'd1;
+              send(8'hFF);
+            end 
+          end
+          
+          S_WR_TOKEN: begin 
+            if (r1 != 8'h00) begin 
+              state <= S_ERROR;
+            end else if (n == 10'd0) begin 
+              n <= 10'd1;
+              send(8'hFF);
+            end else begin 
+              n <= 10'd0;
+              send(8'hFE);
+              state <= S_WR_DATA;
+            end 
+          end 
+          S_WR_DATA: begin
+            if (!ready_for_next_byte) begin 
+              ready_for_next_byte <= 1'b1;
+            end else if (din_valid) begin 
+              ready_for_next_byte <= 1'b0;
+              send(din);
+              n <= n + 10'd1;
+              if (n == 10'd511) begin 
+                n <= 10'd0;
+                state <= S_WR_CRC;
+              end 
+            end 
+          end  
+          S_WR_CRC: begin 
+            if (n == 10'd2) begin 
+                n <= 10'd0;
+                send(8'hFF);
+                state <= S_WR_RESP;
+            end else begin 
+              n <= n + 10'd1;
+              send(8'hFF);
+            end 
+          end 
+
+          S_WR_RESP: begin 
+            if (rx == 8'hFF) begin 
+              send(8'hFF);
+            end else if (rx[4:0] == 5'b00101) begin 
+              send(8'hFF);
+              state <= S_WR_BUSY;
+            end else begin 
+              state <= S_ERROR;
+            end 
+          end 
+          S_WR_BUSY: begin 
+            if (rx == 8'h00)
+                send(8'hFF);
+            else 
+                state <= S_IDLE;
+          end 
           S_SEND: begin 
             if (n == 10'd6) begin
                 tries <= 8'd0;
@@ -236,11 +339,9 @@ module sd_driver #(
                 send(8'hFF);
           end 
 
-          default: ; 
-          endcase 
-        end 
-      end 
-    end 
-  end 
+          default: ;
+          endcase
+        end
+      end
+    end
 endmodule
-
