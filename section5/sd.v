@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps 
 
-module sd_driver (
+module sd_driver #(
   parameter HALF = 63
 ) (
   input wire clk,
@@ -11,7 +11,7 @@ module sd_driver (
   output wire sd_mosi,
   input wire sd_miso,
   output reg sd_sclk,
-  output wire sd_dat1
+  output wire sd_dat1,
   output wire sd_dat2,
   
   // block interfaces, number, idle/ready
@@ -42,7 +42,7 @@ module sd_driver (
              D_WR_TOKEN = 5'd13,
              S_WR_DATA = 5'd14,
              S_WR_CRC = 5'd15,
-             S_WR_RESP = 5d'16,
+             S_WR_RESP = 5'd16,
              S_WR_BUSY = 5'd17,
              S_SEND = 5'd18,
              S_R1 = 5'd19,
@@ -91,5 +91,156 @@ module sd_driver (
           end 
       end 
   end 
+  
+  assign sd_mosi = shift[7];
+  assign sd_dat1 = 1'b1;
+  assign sd_dat2 = 1'b1;
 
+  reg [4:0] state;
+  reg [4:0] after;
+  reg [47:0] cmd;
+  reg [2:0] extra;
+  reg [9:0] n;
+  reg [7:0] tries;
+  reg [7:0] r1;
+  reg [31:0] resp;
+  reg ccs;
+  reg waiting;
+
+  assign ready = (state == S_IDLE) && !waiting;
+  assign status = state;
+
+  wire [31:0] card_addr = ccs ? address : {address[22:0], 9'd0};
+
+  task send(input [7:0] b);
+    begin 
+      tx <= b;
+      go <= 1'b1;
+      waiting <= 1'b1;
+    end 
+  endtask 
+  
+  task command(input [5:0] c, input [31:0] arg, input [7:0] crc, input [2:0] ex, input [4:0] nxt);
+      begin 
+        cmd <= {2'b01, c, arg, crc};
+        extra <= ex;
+        after <= nxt;
+        n <= 10'd0;
+        state <= S_SEND;
+      end 
+  endtask
+
+  always @(posedge clk or posedge reset) begin 
+      if (reset) begin 
+        state <= S_POWER;
+        after <= S_POWER;
+        cmd <= 48'd0;
+        extra <= 3'd0;
+        n <= 10'd0;
+        tries <= 8'd0;
+        r1 <= 8'hFF;
+        resp <= 32'd0;
+        ccs <= 1'b0;
+        waiting <= 1'b0;
+        go <= 1'b0;
+        tx <= 8'hFF;
+        sd_cs <= 1'b1;
+        dout <= 8'd0;
+        byte_available <= 1'b0;
+        ready_for_next_byte <= 1'b0;
+      end else begin 
+        go <= 1'b0;
+        if (waiting) begin 
+            if (spi_done)
+              waiting <= 1'b0;
+        end else begin 
+          case (state)
+          S_POWER: begin 
+            if (n == 10'd10) begin 
+              sd_cs <= 1'b0;
+              state <= S_CMD0;
+            end else begin
+              n <= n + 10'd1;
+              send(8'hFF);
+            end 
+          end   
+          
+          // this makes it go idle 
+          S_CMD0: command(6'd0, 32'd0, 8'h95, 3'd0, S_CMD0_R);
+          S_CMD0_R: begin 
+            if (r1 == 8'h01)
+              command(6'd8, 32'h000001AA, 8'h87, 3'd4, S_CMD8_R);
+            else 
+              state <= S_CMD0;
+          end 
+          
+          // voltage check, driver echoes 0xAA pattern for card
+          S_CMD8_R: begin 
+            if (r1 == 8'h01 && resp[7:0] == 8'hAA)
+                state <= S_CMD55;
+            else 
+              state <= S_ERROR;
+          end 
+          
+          S_CMD55: command(6'd55, 32'd0, 8'hFF, 3'd0, S_ACMD41);
+          S_ACMD41: command(6'd41, 32'h40000000, 8'hFF, 3'd0,S_ACMD41_R);
+          S_ACMD41_R: begin 
+            if (r1 == 8'h00)
+              command(6'd58, 32'd0, 8'hFF, 3'd4, S_CMD58_R);
+            else 
+              state <= S_CMD55;
+          end 
+      
+
+          S_CMD58_R: begin 
+            ccs <= resp[30];
+            state <= S_IDLE;
+          end 
+
+          S_SEND: begin 
+            if (n == 10'd6) begin
+                tries <= 8'd0;
+                send(8'hFF);
+                state <= S_R1;
+            end else begin 
+              send(cmd[47:40]);
+              cmd <= {cmd[39:0], 8'hFF};
+              n <= n + 10'd1;
+            end 
+          end 
+          
+          S_R1: begin 
+              if (!rx[7]) begin 
+                r1 <= rx;
+                n <= 10'd0;
+                if (extra != 3'd0) begin 
+                  send(8'hFF);
+                  state <= S_EXTRA;
+                end else begin 
+                  state <= after;
+                end 
+              end else if (tries == 8'd255) begin
+                state <= S_ERROR;
+              end else begin 
+                tries <= tries + 8'd1;
+                send(8'hFF);
+              end 
+          end 
+
+          S_EXTRA: begin
+              resp <= {resp[23:0], rx};
+              n <= n + 10'd1;
+              if (n == {7'd0, extra} - 10'd1)
+                  state <= after;
+              else 
+                send(8'hFF);
+          end 
+
+          default: ; 
+          endcase 
+        end 
+      end 
+    end 
+  end 
 endmodule
+
