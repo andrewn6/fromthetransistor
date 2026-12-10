@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# ftt - build and run things from the repo root
+#
+#   scripts/ftt sim [fast]          rebuild obj_dir_cpu/cpu_sim (fast: sd clock HALF=2)
+#   scripts/ftt disk                build section4/build/fs.img (hello.txt, big.txt)
+#   scripts/ftt kernel [cycle]      user programs, disk, kernel, then run the os tests
+#                                   (cycle: when the uart input starts, default 10000000)
+#   scripts/ftt test name [text]    build and run a bare-metal test, e.g. sdtest, timertest
+#                                   (text: what to send on the uart, default x)
+set -e
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SIM="$ROOT/obj_dir_cpu/cpu_sim"
+BUILD="$ROOT/section4/build"
+
+usage() {
+    sed -n '2,9p' "$0"
+    exit 1
+}
+
+# build.py has to run from section4. args are relative to section4
+build() {
+    (cd "$ROOT/section4" && uv run build.py "$@")
+}
+
+cmd_sim() {
+    local half=()
+    if [ "$1" = "fast" ]; then
+        half=(-GSD_HALF=2)
+    fi
+    cd "$ROOT"
+    verilator --cc section3/soc.v section3/arm7_cpu.v section2/uart.v section4/ethernet.v \
+        section5/mmu.v section5/timer.v section5/sd.v --exe section3/cpu_tb.cpp \
+        --top-module soc "${half[@]}" -Mdir obj_dir_cpu -o cpu_sim
+    make -C obj_dir_cpu -f Vsoc.mk
+}
+
+cmd_disk() {
+    mkdir -p "$BUILD"
+    printf 'hello from fat\n' > "$BUILD/hello.txt"
+    python3 -c "import sys; sys.stdout.write(''.join(chr(97 + i % 26) for i in range(1300)))" > "$BUILD/big.txt"
+    uv run "$ROOT/section5/mkfat.py" "$BUILD/fs.img" "$BUILD/hello.txt" "$BUILD/big.txt"
+}
+
+cmd_kernel() {
+    local cycle="${1:-10000000}"
+    local progs=()
+    local p
+    for p in hello mmaptest consoletest fattest; do
+        build --user "../section5/user/$p.c" "$p.elf"
+        progs+=(--prog "$p=build/$p.bin")
+    done
+    cmd_disk
+    build ../section5/kernel/kernel.c kernel.elf "${progs[@]}"
+    "$SIM" "$BUILD/kernel.bin" 0x10054 --uart hello "$cycle" --disk "$BUILD/fs.img"
+}
+
+cmd_test() {
+    local name="$1"
+    local text="${2:-x}"
+    local src=""
+    local d
+    [ -n "$name" ] || usage
+    for d in section4/tests section5/tests section4; do
+        if [ -f "$ROOT/$d/$name.c" ]; then
+            src="../$d/$name.c"
+            break
+        fi
+    done
+    if [ -z "$src" ]; then
+        echo "ftt: no $name.c in section4/tests, section5/tests or section4" >&2
+        exit 1
+    fi
+    build "$src" "$name.elf"
+    # a fresh card every run, so writes from the last run don't leak in
+    [ -f "$BUILD/fs.img" ] || cmd_disk
+    cp "$BUILD/fs.img" "$BUILD/sd.img"
+    "$SIM" "$BUILD/$name.bin" 0x10054 --uart "$text" --sd "$BUILD/sd.img"
+}
+
+case "$1" in
+    sim)    shift; cmd_sim "$@" ;;
+    disk)   shift; cmd_disk "$@" ;;
+    kernel) shift; cmd_kernel "$@" ;;
+    test)   shift; cmd_test "$@" ;;
+    *)      usage ;;
+esac
