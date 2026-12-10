@@ -6,8 +6,9 @@
 // everything else 
 `timescale 1ns / 1ps 
 
-module soc (
-    input wire clk,
+module soc #(
+  parameter SD_HALF = 63 // sd clock half period, the sim passes a small one 
+) ( input wire clk,
     input wire reset,
     input wire [31:0] mem_rdata,
     output wire [31:0] mem_addr,
@@ -26,7 +27,15 @@ module soc (
     output wire [3:0] mii_txd,
     output wire mii_tx_en,
     output wire mdc,
-    inout wire mdio
+    inout wire mdio,
+
+    // sd card  its spi mode 
+    output wire sd_cs,
+    output wire sd_mosi,
+    input wire sd_miso,
+    output wire sd_sclk,
+    output wire sd_dat1,
+    output wire sd_dat2
 );
 
     wire [31:0] va;
@@ -155,8 +164,43 @@ module soc (
         .rdata(timer_rdata),
         .irq(timer_irq)
     );
+    
+    wire sd_sel = (cpu_addr[31:4] == 28'h4000800);
+    wire [3:0] sd_reg = cpu_addr[3:0];
+    reg [31:0] sd_block;
+    wire [7:0] sd_dout;
+    wire sd_ready;
+    wire sd_avail;
+    wire sd_next;
+    wire [4:0] sd_state;
 
-    always @(*) begin 
+    always @(posedge clk or posedge reset)
+        if (reset) sd_block <= 32'd0;
+        else if (sd_sel && cpu_we && sd_reg == 4'h8) sd_block <= cpu_wdata;
+
+    sd #(.HALF(SD_HALF)) sdc (
+        .clk(clk),
+        .reset(reset),
+        .sd_cs(sd_cs),
+        .sd_mosi(sd_mosi),
+        .sd_miso(sd_miso),
+        .sd_sclk(sd_sclk),
+        .sd_dat1(sd_dat1),
+        .sd_dat2(sd_dat2),
+        .address(sd_block),
+        .ready(sd_ready),
+        .rd(sd_sel && cpu_we && sd_reg == 4'hC && cpu_wdata[0]),
+        .dout(sd_dout),
+        .byte_available(sd_avail),
+        .byte_ack(sd_sel && mem_req && !cpu_we && sd_reg == 4'h0),
+        .wr(sd_sel && cpu_we && sd_reg == 4'hC && cpu_wdata[1]),
+        .din(cpu_wdata[7:0]),
+        .din_valid(sd_sel && cpu_we && sd_reg == 4'h0),
+        .ready_for_next_byte(sd_next),
+        .status(sd_state)
+    );
+
+    always @(*) begin
         if (uart_sel) begin 
             case (uart_reg)
             4'h0: cpu_rdata = {24'b0, rx_byte};
@@ -167,6 +211,13 @@ module soc (
             cpu_rdata = eth_rdata;
         end else if (timer_sel) begin 
             cpu_rdata = timer_rdata;
+        end else if (sd_sel) begin 
+          case (sd_reg)
+          4'h0: cpu_rdata = {24'b0, sd_dout};
+          4'h4: cpu_rdata = {29'b0, sd_ready, sd_avail, sd_next};
+          4'h8: cpu_rdata = sd_block;
+          default: cpu_rdata = {27'b0, sd_state};
+          endcase
         end else begin
             cpu_rdata = mem_rdata;
         end
@@ -175,6 +226,6 @@ module soc (
 
     assign mem_addr = cpu_addr;
     assign mem_wdata = cpu_wdata;
-    assign mem_we = cpu_we && !uart_sel && !eth_sel && !timer_sel;
+    assign mem_we = cpu_we && !uart_sel && !eth_sel && !timer_sel && !sd_sel;
     assign mem_byte = cpu_byte;
 endmodule
