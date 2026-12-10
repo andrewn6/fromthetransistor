@@ -29,6 +29,8 @@
 #include <cstdint>
 #include <cstring>
 #include <cstdlib>
+#include <vector>
+#include <deque>
 
 static const uint32_t SRAM_BASE = 0x00010000, SRAM_SIZE = 0x00100000;
 static const uint32_t DISK_BASE = 0x000C0000, DISK_SIZE = 0x00040000;
@@ -56,6 +58,97 @@ static void write32(uint32_t a, uint32_t v) {
   uint8_t* p = mem_ptr(a, 4, "write");
   p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24;
 }
+
+// a pretend sd card on the spi pins, backed by an image file. follows the
+// spi-mode protocol a real sdhc card does: cmd0/8/55/41/58/17/24, r1 and
+// r3/r7 responses, 0xFE data tokens, a data response and busy after writes.
+// crcs are ignored (spi mode only checks them on cmd0 and cmd8).
+struct SdCard {
+  std::vector<uint8_t> img;
+  bool last_sclk = false;
+  uint8_t in = 0;  int nin = 0;     // byte coming in on mosi
+  uint8_t out = 0xFF; int nout = 0; // byte going out on miso
+  std::deque<uint8_t> q;            // bytes queued to send
+  uint8_t cmd[6]; int ncmd = 0;
+  bool idle = true, app = false;
+  int acmd41 = 0;
+  int wr = 0;                       // 0 none, 1 want token, 2 data, 3 crc
+  uint32_t wr_block = 0; int wr_n = 0;
+  int miso = 1;
+  int reads = 0, writes = 0;
+
+  void reply(std::initializer_list<uint8_t> b) {
+    q.push_back(0xFF);              // one byte of ncr before every response
+    for (uint8_t x : b) q.push_back(x);
+  }
+
+  void command() {
+    uint8_t c = cmd[0] & 0x3F;
+    uint32_t arg = (cmd[1] << 24) | (cmd[2] << 16) | (cmd[3] << 8) | cmd[4];
+    uint8_t r1 = idle ? 0x01 : 0x00;
+    bool was_app = app;
+    app = false;
+    if (c == 0) { idle = true; reply({0x01}); }
+    else if (c == 8) reply({r1, 0x00, 0x00, 0x01, (uint8_t)(arg & 0xFF)});
+    else if (c == 55) { app = true; reply({r1}); }
+    else if (c == 41 && was_app) {
+      if (++acmd41 >= 2) idle = false;      // takes a couple of tries, like a real card
+      reply({(uint8_t)(idle ? 0x01 : 0x00)});
+    }
+    else if (c == 58) reply({r1, 0xC0, 0xFF, 0x80, 0x00});  // powered up, ccs = 1
+    else if (c == 17 && !idle && (uint64_t)arg * 512 + 512 <= img.size()) {
+      reply({0x00});
+      q.push_back(0xFF);
+      q.push_back(0xFE);
+      for (int i = 0; i < 512; i++) q.push_back(img[arg * 512 + i]);
+      q.push_back(0xFF); q.push_back(0xFF);   // crc
+      reads++;
+    }
+    else if (c == 24 && !idle && (uint64_t)arg * 512 + 512 <= img.size()) {
+      reply({0x00});
+      wr = 1; wr_block = arg; wr_n = 0;
+    }
+    else reply({(uint8_t)(r1 | 0x04)});      // illegal command
+  }
+
+  void got(uint8_t b) {
+    if (wr == 1) { if (b == 0xFE) { wr = 2; wr_n = 0; } return; }
+    if (wr == 2) {
+      img[wr_block * 512 + wr_n] = b;
+      if (++wr_n == 512) { wr = 3; wr_n = 0; }
+      return;
+    }
+    if (wr == 3) {
+      if (++wr_n == 2) {
+        wr = 0;
+        writes++;
+        q.push_back(0x05);                  // data accepted
+        for (int i = 0; i < 4; i++) q.push_back(0x00);   // busy
+      }
+      return;
+    }
+    if (ncmd == 0 && (b & 0xC0) != 0x40) return;
+    cmd[ncmd++] = b;
+    if (ncmd == 6) { ncmd = 0; command(); }
+  }
+
+  void step(bool cs_n, bool sclk, bool mosi) {
+    if (cs_n) { last_sclk = sclk; nin = 0; return; }
+    if (sclk && !last_sclk) {               // rising: sample mosi
+      in = (in << 1) | mosi;
+      if (++nin == 8) { nin = 0; got(in); }
+    }
+    if (!sclk && last_sclk) {               // falling: next bit out
+      if (++nout == 8) {
+        nout = 0;
+        out = 0xFF;
+        if (!q.empty()) { out = q.front(); q.pop_front(); }
+      }
+    }
+    miso = (out >> (7 - nout)) & 1;
+    last_sclk = sclk;
+  }
+};
 
 struct TxDecoder {
   bool busy = false;
@@ -291,16 +384,19 @@ int main(int argc, char** argv) {
 
   // --disk img (last two args): the ramdisk the kernel's fat.c reads,
   // until there's an sd card
+  // --sd img: the same image behind the pretend sd card instead
   const char* disk = 0;
-  if (argc >= 5 && strcmp(argv[argc - 2], "--disk") == 0) {
-    disk = argv[argc - 1];
+  const char* sdimg = 0;
+  while (argc >= 5 && (strcmp(argv[argc - 2], "--disk") == 0 || strcmp(argv[argc - 2], "--sd") == 0)) {
+    if (strcmp(argv[argc - 2], "--disk") == 0) disk = argv[argc - 1];
+    else sdimg = argv[argc - 1];
     argc -= 2;
   }
 
   bool uart_mode = (argc == 5 || argc == 6) && strcmp(argv[3], "--uart") == 0;
   bool eth_mode = argc == 5 && strcmp(argv[3], "--eth") == 0;
   if (argc != 3 && !uart_mode && !eth_mode) {
-    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject] [--disk img]\n");
+    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject] [--disk img] [--sd img]\n");
     return 1;
   }
 
@@ -319,6 +415,17 @@ int main(int argc, char** argv) {
     size_t dn = fread(mem_ptr(DISK_BASE, 4, "disk"), 1, DISK_SIZE, d);
     fclose(d);
     printf("disk %zu bytes at 0x%08x\n", dn, DISK_BASE);
+  }
+
+  SdCard card;
+  if (sdimg) {
+    FILE* d = fopen(sdimg, "rb");
+    if (!d) { printf("FATAL: cannot open %s\n", sdimg); return 1; }
+    uint8_t buf[4096];
+    size_t k;
+    while ((k = fread(buf, 1, sizeof(buf), d)) > 0) card.img.insert(card.img.end(), buf, buf + k);
+    fclose(d);
+    printf("sd card %zu bytes\n", card.img.size());
   }
 
   // trampoline at the reset vector: b entry
@@ -391,6 +498,7 @@ int main(int argc, char** argv) {
   uint64_t cycles = 0;
   while (!top->halted && cycles < 40000000) {
     top->uart_rx = rxd.level(cycles);
+    top->sd_miso = card.miso;
     phy.step(top);
     // host protocol: send/timeout fragments, watch the loopback for
     // the bootloader's acks. mii rising edge is when the phy's held
@@ -407,7 +515,8 @@ int main(int argc, char** argv) {
     bool is_mmio = (rd_addr >= 0x40001000 && rd_addr < 0x40001010)
                   || (rd_addr >= 0x40002000 && rd_addr < 0x40005000)
                   || (rd_addr >= 0x40006000 && rd_addr < 0x40006010)
-                  || (rd_addr >= 0x40007000 && rd_addr < 0x40007010);
+                  || (rd_addr >= 0x40007000 && rd_addr < 0x40007010)
+                  || (rd_addr >= 0x40008000 && rd_addr < 0x40008010);
 
     if (is_mmio) {
       top->mem_rdata = 0;
@@ -434,6 +543,7 @@ int main(int argc, char** argv) {
     rd_addr = wa;
     rd_byte = wb;
     txd.step(top->uart_tx);
+    card.step(top->sd_cs, top->sd_sclk, top->sd_mosi);
     cycles++;
   }
 
