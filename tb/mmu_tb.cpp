@@ -1,5 +1,5 @@
 // mmu alone, tb plays cpu + sram.
-// verilator --cc section5/mmu.v --exe section5/mmu_tb.cpp --top-module mmu -Mdir obj_dir_mmu -o mmu_sim
+// verilator --cc section5/mmu.v --exe tb/mmu_tb.cpp --top-module mmu -Mdir obj_dir_mmu -o mmu_sim
 #include "Vmmu.h"
 #include <cstdio>
 #include <cstdint>

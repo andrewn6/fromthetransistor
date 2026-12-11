@@ -8,16 +8,17 @@
 // trampoline branch at 0x10000 pointing at the entry.
 //
 // memory map (rest is unmapped, fatal on touch):
-//   0x00010000 + 1MB   sram: image at 0x10054, results at 0x00100000
+//   0x00010000 + 2MB   sram: image at 0x10054, results at 0x00100000
 //   0x007f0000 + 64KB  stack page below the runtime's sp = 0x00800000
 //   0x40001000         uart, decoded inside soc.v (never reaches here)
 //
-// build:
-//   verilator --cc soc.v arm7_cpu.v ../section2/uart.v --exe cpu_tb.cpp \
-//     --top-module soc -Mdir obj_dir_cpu -o cpu_sim
+// build (from the repo root, or just scripts/ftt sim):
+//   verilator --cc section3/soc.v section3/arm7_cpu.v section2/uart.v section4/ethernet.v \
+//     section5/mmu.v section5/timer.v section5/sd.v --exe tb/cpu_tb.cpp \
+//     --top-module soc -GSD_HALF=2 -Mdir obj_dir_cpu -o cpu_sim
 //   make -C obj_dir_cpu -f Vsoc.mk
 // run:
-//   ./obj_dir_cpu/cpu_sim ../section4/build/cputest.bin 0x10054
+//   ./obj_dir_cpu/cpu_sim section4/build/cputest.bin 0x10054
 //   ./obj_dir_cpu/cpu_sim ../section4/build/uarttest.bin 0x10054 --uart ping
 //     (--uart feeds the text plus '\n' into the rx pin, from start_cycle
 //      if given, else 200000, and skips the
@@ -32,7 +33,7 @@
 #include <vector>
 #include <deque>
 
-static const uint32_t SRAM_BASE = 0x00010000, SRAM_SIZE = 0x00100000;
+static const uint32_t SRAM_BASE = 0x00010000, SRAM_SIZE = 0x00200000;
 static const uint32_t DISK_BASE = 0x000C0000, DISK_SIZE = 0x00040000;
 static const uint32_t STK_BASE  = 0x007F0000, STK_SIZE  = 0x00010000;
 static const uint32_t RESULTS   = 0x00100000;
@@ -187,7 +188,10 @@ struct RxDriver {
       bits.push_back(0);
       for (int i = 0; i < 8; i++) bits.push_back((*s >> i) & 1);
       bits.push_back(1);
-      bits.push_back(1);
+      // then idle like a person typing (~100k cycles a key): the uart
+      // holds one byte, so back to back bytes get lost while another
+      // process is running
+      for (int i = 0; i < 100000 / BAUD_DIV; i++) bits.push_back(1);
     }
   }
 
@@ -496,7 +500,7 @@ int main(int argc, char** argv) {
   bool rd_byte = false;
 
   uint64_t cycles = 0;
-  while (!top->halted && cycles < 40000000) {
+  while (!top->halted && cycles < 80000000) {
     top->uart_rx = rxd.level(cycles);
     top->sd_miso = card.miso;
     phy.step(top);

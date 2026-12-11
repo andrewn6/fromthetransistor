@@ -8,7 +8,7 @@
 //    frame gap (proves the stop bit actually stops)
 //
 // build:
-//   verilator --cc uart.v --exe uart_tb.cpp --top-module uart --trace \
+//   verilator --cc section2/uart.v --exe tb/uart_tb.cpp --top-module uart --trace \
 //     -Mdir obj_dir_uart -o uart_sim
 //   make -C obj_dir_uart -f Vuart.mk
 #include <verilated.h>

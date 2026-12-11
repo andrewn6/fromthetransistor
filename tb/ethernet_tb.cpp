@@ -19,9 +19,10 @@
 //   5. mdio:      busy lifecycle
 //
 // build:
-//   verilator --trace --cc ethernet.v --exe ethernet_tb.cpp --top-module ethernet
-//   make -C obj_dir -f Vethernet.mk
-//   ./obj_dir/Vethernet        # writes ethernet.vcd
+//   verilator --trace --cc section4/ethernet.v --exe tb/ethernet_tb.cpp --top-module ethernet \
+//     -Mdir obj_dir_eth -o sim
+//   make -C obj_dir_eth -f Vethernet.mk
+//   ./obj_dir_eth/sim          # writes ethernet.vcd (scripts/ftt verilog runs it from tb/)
 #include <verilated.h>
 #include "Vethernet.h"
 #include <verilated_vcd_c.h>
