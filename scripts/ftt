@@ -33,7 +33,7 @@ cmd_sim() {
     fi
     cd "$ROOT"
     verilator --cc section3/soc.v section3/arm7_cpu.v section2/uart.v section4/ethernet.v \
-        section5/mmu.v section5/timer.v section5/sd.v --exe section3/cpu_tb.cpp \
+        section5/mmu.v section5/timer.v section5/sd.v --exe tb/cpu_tb.cpp \
         --top-module soc "${half[@]}" -Mdir obj_dir_cpu -o cpu_sim
     make -C obj_dir_cpu -f Vsoc.mk
 }
@@ -49,7 +49,7 @@ cmd_kernel() {
     local cycle="${1:-8000000}"
     local progs=()
     local p
-    for p in hello mmaptest consoletest fattest echo; do
+    for p in hello mmaptest consoletest fattest echo cat ls; do
         build --user "../section5/user/$p.c" "$p.elf"
         progs+=(--prog "$p=build/$p.bin")
     done
@@ -94,20 +94,20 @@ cmd_test() {
     esac
 }
 
-# build one module testbench in obj_dir_<name> and run it from dir (where its .vcd lands)
+# build one module testbench in obj_dir_<name> and run it from tb/ (where its .vcd lands)
 tb() {
-    local name="$1" top="$2" v="$3" cpp="$4" dir="$5"
+    local name="$1" top="$2" v="$3"
     cd "$ROOT"
-    verilator --cc --trace "$v" --exe "$cpp" --top-module "$top" -Mdir "obj_dir_$name" -o sim
+    verilator --cc --trace "$v" --exe "tb/${top}_tb.cpp" --top-module "$top" -Mdir "obj_dir_$name" -o sim
     make -s -C "obj_dir_$name" -f "V$top.mk"
-    (cd "$ROOT/$dir" && "$ROOT/obj_dir_$name/sim")
+    (cd "$ROOT/tb" && "$ROOT/obj_dir_$name/sim")
 }
 
 cmd_verilog() {
-    tb blink blink_led section2/blink_led.v section2/blink_led_tb.cpp section2
-    tb uart uart section2/uart.v section2/uart_tb.cpp section2
-    tb eth ethernet section4/ethernet.v section4/ethernet_tb.cpp section4
-    tb mmu mmu section5/mmu.v section5/mmu_tb.cpp section5
+    tb blink blink_led section2/blink_led.v
+    tb uart uart section2/uart.v
+    tb eth ethernet section4/ethernet.v
+    tb mmu mmu section5/mmu.v
 }
 
 # run one step quietly, pass if it exits 0 and never prints FAIL

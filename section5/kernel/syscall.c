@@ -84,6 +84,12 @@ int sys_close(int fd) {
     return 0;
 }
 
+int sys_list(int i, char *buf) {
+  if (!user_ok((int)buf, 13))
+    return -1;
+  return fat_list(i, buf);
+}
+
 int on_syscall(int n, int a, int b, int c) {
     if (n == SYS_WRITE)
         return sys_write(a, (char *)b, c);
@@ -107,6 +113,8 @@ int on_syscall(int n, int a, int b, int c) {
         return proc_munmap(a, b);
     if (n == SYS_MPROTECT)
         return proc_mprotect(a, b, c);
+    if (n == SYS_LIST) 
+        return sys_list(a, (char *)b);
     kprintf("unknown syscall %d\n", n);
     return -1;
 }

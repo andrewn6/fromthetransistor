@@ -93,6 +93,44 @@ int upper(int c) {
     return c;
 }
 
+int lower(int c) {
+  if (c >= 'A' && c <= 'Z') 
+      return c + 32;
+  return c;
+}
+
+int fat_list(int idx, char *buf) {
+  int i;
+  int k;
+  int n;
+  char *e;
+  for (i = 0; i < root_count; i++) {
+    e = fat_dirent(i);
+    if (e[0] == 0)
+        return -1;
+    if (e[0] != 0xE5 && (e[11] & 0x18) == 0) {
+      if (idx == 0) {
+        n = 0;
+        for (k = 0; k < 8 && e[k] != ' '; k++) {
+          buf[n] = lower(e[k]);
+          n++;
+        }
+        if (e[8] != ' ') {
+          buf[n] = '.';
+          n++;
+          for (k = 8; k < 11 && e[k] != ' '; k++) {
+            buf[n] = lower(e[k]);
+            n++;
+          }
+        }
+        buf[n] = 0;
+        return rd32(e + 28);
+      }
+      idx--;
+    }
+  }
+  return -1;
+}
 void to83() {
     int i;
     int k;

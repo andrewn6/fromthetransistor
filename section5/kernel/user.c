@@ -144,6 +144,14 @@ void user_main() {
     }
     if (wait(&status) != pid || status != 1)
         bad = 1;
+    // hello.txt, big.txt and fattest's new.txt
+    pid = fork();
+    if (pid == 0) {
+        execv("ls", "");
+        exit(99);
+    }
+    if (wait(&status) != pid || status != 3)
+        bad = 1;
     if (exec("nope") != -1)
         bad = 1;
     if (write(STDOUT, (char *)0x00100000, 1) != -1)

@@ -51,6 +51,10 @@ int mprotect(int addr, int len, int prot) {
     return syscall(SYS_MPROTECT, addr, len, prot);
 }
 
+int list(int i, char *name) {
+  return syscall(SYS_LIST, i, (int)name, 0);
+}
+
 int ustrlen(char *s) {
     int n;
     n = 0;
@@ -61,5 +65,22 @@ int ustrlen(char *s) {
 
 void print(char *s) {
     write(STDOUT, s, ustrlen(s));
+}
+
+void printn(int n) {
+    char b[12];
+    int i;
+    i = 11;
+    b[i] = 0;
+    if (n == 0) {
+        i--;
+        b[i] = '0';
+    }
+    while (n > 0) {
+        i--;
+        b[i] = '0' + n % 10;
+        n = n / 10;
+    }
+    print(b + i);
 }
 

@@ -10,6 +10,7 @@
 #define SYS_MMAP 10 
 #define SYS_MUNMAP 11
 #define SYS_MPROTECT 12
+#define SYS_LIST 13 
 
 #define STDIN 0 
 #define STDOUT 1 
