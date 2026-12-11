@@ -10,6 +10,10 @@ int exec(char *name) {
     return syscall(SYS_EXECVE, (int)name, 0, 0);
 }
 
+int execv(char *name, char *arg) {
+    return syscall(SYS_EXECVE, (int)name, (int)arg, 0);
+}
+
 int wait(int *status) {
     return syscall(SYS_WAIT, (int) status, 0, 0);
 }
@@ -118,6 +122,13 @@ void user_main() {
         exit(99);
     }
     if (wait(&status) != pid || status != 0)
+        bad = 1;
+    pid = fork();
+    if (pid == 0) {
+      execv("echo", "hello sh");
+      exit(99);
+    }
+    if (wait(&status) != pid || status != 8)
         bad = 1;
     if (exec("nope") != -1)
         bad = 1;

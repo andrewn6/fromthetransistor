@@ -35,6 +35,10 @@ int exec(char *name) {
     return syscall(SYS_EXECVE, (int)name, 0, 0);
 }
 
+int execv(char *name, char *arg) {
+  return syscall(SYS_EXECVE, (int)name, (int)arg, 0);
+}
+
 int mmap(int len, int prot) {
     return syscall(SYS_MMAP, len, prot, 0);
 }

@@ -98,7 +98,7 @@ int on_syscall(int n, int a, int b, int c) {
     if (n == SYS_FORK)
         return proc_fork();
     if (n == SYS_EXECVE)
-        return proc_exec(a);
+        return proc_exec(a, b);
     if (n == SYS_WAIT)
         return proc_wait(a);
     if (n == SYS_MMAP)

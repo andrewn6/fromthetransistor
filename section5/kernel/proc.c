@@ -20,6 +20,9 @@
 
 int proc_size[3];
 char exec_name[16];
+#define ARG_SIZE 32 
+#define USER_ARG 0x007F7FE0
+char exec_arg[32];
 int proc_state[3];
 int proc_frame[42];
 int proc_sp[3];
@@ -342,6 +345,23 @@ int name_eq(char *name) {
     return 1;
 }
 
+int copy_arg(int addr) {
+  int k;
+  char *s;
+  exec_arg[0] = 0;
+  if (addr == 0)
+    return 1;
+  for (k = 0; k < ARG_SIZE; k++) {
+      if (!user_ok(addr + k, 1))
+          return 0;
+      s = (char *)(addr + k);
+      exec_arg[k] = *s;
+      if (exec_arg[k] == 0)
+          return 1;
+  }
+  return 0;
+}
+
 // image offset from the table, size in bytes
 int prog_find() {
     int *t;
@@ -356,7 +376,7 @@ int prog_find() {
     return 0;
 }
 
-int proc_exec(int name) {
+int proc_exec(int name, int arg) {
     int entry;
     int *e;
     int size;
@@ -365,8 +385,11 @@ int proc_exec(int name) {
     int *src;
     int *dst;
     int *frame;
+    char *d;
 
     if (!copy_name(name))
+        return -1;
+    if (!copy_arg(arg))
         return -1;
     entry = prog_find();
     if (entry == 0)
@@ -383,13 +406,18 @@ int proc_exec(int name) {
     for (k = 0; k < size / 4; k++)
         dst[k] = src[k];
     proc_size[cur] = size;
-
+    
     frame = (int *)svc_frame();
     for (k = 0; k < FRAME_WORDS; k++)
         frame[k] = 0;
     frame[13] = USER_ENTRY + 4;
-    set_user_sp(USER_SP);
+
+    // the arg sits at the top of the new stack
+    d = (char *)USER_ARG;
+    for (k = 0; k < ARG_SIZE; k++)
+        d[k] = exec_arg[k];
+    set_user_sp(USER_ARG);
     set_user_lr(0);
     set_spsr(MODE_USR);
-    return 0;
+    return USER_ARG; 
 }
