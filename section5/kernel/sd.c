@@ -3,7 +3,7 @@
 #define SD_BLOCK 0x40008008
 #define SD_CMD 0x4000800C
 
-#define S_READY 4 
+#define SD_READY 4 
 #define SD_AVAIL 2 
 #define SD_NEXT 1
 
@@ -14,7 +14,7 @@ int sd_ok;
 
 int sd_init() {
   int *state = (int *)SD_CMD;
-  while (*state != SD_IDLE && *state != SD_ERROR) { 
+  while (*state != SD_IDLE && *state != SD_ERROR) { }
   sd_ok = (*state == SD_IDLE);
   if (sd_ok)
       kputs("sd: card ready\n");

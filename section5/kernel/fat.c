@@ -15,8 +15,30 @@ int file_size[16];
 int file_off[16];
 int file_dir[16];
 
+char disk_buf[512];
+int disk_lba;
+int disk_dirty;
+
+void disk_sync() {
+  if (sd_ok && disk_dirty) {
+    sd_write(disk_lba, disk_buf);
+    disk_dirty = 0;
+  }
+}
+
+void disk_mark() {
+  disk_dirty = 1;
+}
+
 char *disk_sector(int lba) {
-    return (char *)(DISK_BASE + lba * SECTOR);
+  if (!sd_ok)
+      return (char *)(DISK_BASE + lba * SECTOR);
+  if (lba != disk_lba) {
+    disk_sync();
+    sd_read(lba, disk_buf);
+    disk_lba = lba;
+  }
+  return disk_buf;
 }
 
 int rd16(char *p) {
@@ -29,6 +51,9 @@ int rd32(char *p) {
 
 void fat_mount() {
     char *b;
+    sd_init();
+    disk_lba = -1;
+    disk_dirty = 0;
     b = disk_sector(0);
     if (rd16(b + 510) != 0xAA55 || rd16(b + 11) != SECTOR) {
         kputs("fat: no disk\n");
@@ -156,6 +181,8 @@ int file_open(int create) {
     e[11] = 0x20;
     for (k = 12; k < 32; k++)
         e[k] = 0;
+    disk_mark();
+    disk_sync();
     return fat_file(empty);
 }
 
@@ -166,6 +193,7 @@ void fat_put(int off, int v) {
     for (i = 0; i < nfats; i++) {
         p = disk_sector(fat_start + i * fat_size + off / SECTOR);
         p[off % SECTOR] = v;
+        disk_mark();
     }
 }
 
@@ -174,7 +202,7 @@ void fat_set(int c, int v) {
     off = c + c / 2;
     if (c & 1) {
         fat_put(off, (fat_byte(off) & 0x0F) | ((v << 4) & 0xF0));
-        fat_put(off + 1, (v >> 4) & 0xFF);
+        fat_put(off + 1, (v >> 4) & 0xFF); 
     } else {
         fat_put(off, v & 0xFF);
         fat_put(off + 1, (fat_byte(off + 1) & 0xF0) | ((v >> 8) & 0x0F));
@@ -201,6 +229,7 @@ int fat_wclus(int f) {
             return -1;
         file_clus[f] = c;
         wr16(fat_dirent(file_dir[f]) + 26, c);
+        disk_mark();
     } else if (file_off[f] % clus_size == 0 && file_off[f] > 0) {
         c = fat_next(file_clus[f]);
         if (c >= 0xFF8) {
@@ -232,11 +261,14 @@ int fat_write(int f, char *buf, int len) {
             n++;
             file_off[f] = file_off[f] + 1;
         }
+        disk_mark();
     }
     if (file_off[f] > file_size[f]) {
         file_size[f] = file_off[f];
         wr32(fat_dirent(file_dir[f]) + 28, file_size[f]);
+        disk_mark();
     }
+    disk_sync();
     return n;
 }
 

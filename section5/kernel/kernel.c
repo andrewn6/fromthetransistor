@@ -9,6 +9,7 @@
 #include "user.c"
 #include "vm.c"
 #include "proc.c"
+#include "sd.c"
 #include "fat.c"
 
 #define PT 0x0010C000
