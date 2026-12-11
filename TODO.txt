@@ -6,9 +6,12 @@
 **4. compiler**: done (compiler, linker, libc + malloc, ethernet, bootloader)
 - The compiler is written in Python, not Haskell as the outline says.
 - The bootloader downloads over a raw ethertype (0xB007), not UDP. Fine unless you want to match the outline.
-- [ ] preprocessor: #define values keep a trailing // comment (strip it)
+- [ ] preprocessor: #define values keep a trailing // comment (strip it). worse than cosmetic: `#define X 5 // hi` then `return X; }` expands to `return 5 // hi; }`, so the comment eats the rest of the line
 - [ ] build.py prints the sim as ../section3/obj_dir_cpu/cpu_sim, it lives at the repo root now
-- [ ] cpu_tb.cpp build comment is missing section5/mmu.v and section5/timer.v
+- [ ] cpu_tb.cpp build comment lists only soc.v, arm7_cpu.v, uart.v; it's missing section5/mmu.v, section5/timer.v and section4/ethernet.v
+- [ ] blink_led_tb runs 100k cycles but DIVISOR is 25M, so the led never toggles in sim (works with -GDIVISOR=1000); its build also needs --trace
+- [ ] libc is gcc-dialect (casts, unsigned long long, #ifndef) and our compiler can't build it; nothing uses it. decide: gcc/qemu only, or port to our dialect
+- [ ] bootrom.asm assembles but isn't wired into soc.v (the sim plants its own trampoline at 0x10000)
 
 **5. operating system** (you are here)
 - [x] mmu
@@ -19,7 +22,7 @@
   - [x] batch 9: data/prefetch abort (cpu trap, far/fsr regs, runtime vectors, ABORT OK)
   - [-] batch 10: notes and regression (skipped)
   - [x] bootloader: identity-map sram, enable paging before the jump
-  - [ ] update `MMU_PLAN.txt` (0x40006000, build cmd)
+  - [ ] update `MMU_PLAN.txt` (0x40006000, build cmd). it still suggests the ctrl window at 0x40003000, the real one is 0x40006000
   - [ ] later: two-level table, asids
 - [x] cpu prereqs for the os (one batch at a time)
   - [x] batch A: svc trap (svc 0x123456 still halts, others trap to 0x10008, syscall() helper, SVC OK)
@@ -64,7 +67,7 @@
     - [x] fork copies the mmap pages, exit frees them
     - [x] user faults no longer panic: the process is killed with status -1
     - [x] test: mmaptest.c (zeroed pages, fork copy, mprotect read-only, munmap) run via exec from user_main (MMAP OK)
-  - [ ] files: open/read/write/close, console first, then fat
+  - [x] files: open/read/write/close, console first, then fat
     - [x] file.c: open-file table (type + refcount) and per-process fds (proc_fd, 8 per process)
     - [x] first process starts with fds 0/1/2 on the console, fork shares fds, exec keeps them, exit closes them
     - [x] syscalls: open("console"), read, write, close go through the fd table
@@ -74,11 +77,33 @@
     - [x] build: cd section4 && uv run build.py --user ../section5/user/consoletest.c consoletest.elf && uv run build.py ../section5/kernel/kernel.c kernel.elf --prog hello=build/hello.bin --prog mmaptest=build/mmaptest.bin --prog consoletest=build/consoletest.bin && ../obj_dir_cpu/cpu_sim build/kernel.bin 0x10054 --uart hello 4000000
     - note: read polls from ~2-3M cycles in, so the input must start after that; a run without --uart hangs in read until the 20M cap
     - note: input is lost if another process is running when it arrives (needs a uart rx irq or fifo); bytes past len are dropped
-    - [ ] fat filessend 
+    - [x] fat files: fat12 driver, mount at boot, open/read, create/write (fattest)
 
-- [ ] sd card (verilog) and its driver
-- [ ] fat
+- [x] sd card (verilog) and its driver
+  - [x] sd.v: spi byte engine, card init (cmd0/8/55/acmd41/58), block read (cmd17) and write (cmd24)
+  - [x] soc.v: controller at 0x40008000 (data, status, block, cmd), SD_HALF param
+  - [x] cpu_sim --sd img: pretend sdhc card on the spi pins
+  - [x] sdtest.c: init, boot sector, write + read back block 300, hello.txt data (SD OK)
+  - [x] blog chapter 09
+  - [x] batch 1: kernel/sd.c, sd_read/sd_write one block over the registers
+  - [x] batch 2: fat.c disk_sector reads through a one-block cache, dirty flag, write-back (disk_sync)
+  - [x] batch 3: sd_init() at the top of fat_mount, kernel mounts fat from the card (--disk ramdisk stays as the no-card fallback)
+  - note: the sim's sd clock is HALF=2 by default (scripts/ftt sim); at the real HALF=63 a block is ~0.5M cycles and fattest times out
+- [x] fat
 - [ ] init, shell, download, cat, ls, rm
+  - [x] batch 1: exec(name, arg): kernel copies one arg string to the top of the user stack, main(char *arg) gets it
+  - [ ] batch 2: cat.c (open arg, read, write to stdout)
+  - [ ] batch 3: SYS_LIST syscall (root dir entry i -> name, size) + ls.c
+  - [ ] batch 4: SYS_UNLINK (free the cluster chain, mark the entry 0xE5) + rm.c
+  - [ ] batch 5: sh.c: prompt, read a line, split name/arg, fork + exec + wait
+  - [ ] batch 6: init: user_main runs the tests, then execs sh
+  - [ ] later: download (a program over uart/ethernet into a fat file, exec from fat)
+- [x] scripts/ftt: build/run from the repo root (sim, disk, kernel, test, verilog, all)
+
+**fpga** (found 2026-12-09, synth for 5CSEBA6U23I7 passes, 0 errors, ~11.9k of 41.9k alms)
+- [ ] ethernet tx_buf (1536 x 8) synthesizes to flip-flops (~12.3k regs), make it block ram like rx_buf
+- [ ] soc.v has no ram of its own (sim memory lives in cpu_tb.cpp), add on-chip ram before running on the board
+- [ ] full compile for timing at 50mhz, then pins and flash once the board is connected
 
 **6. browser**
 - [ ] tcp stack in the kernel, with send/recv/bind/connect syscalls
@@ -87,4 +112,5 @@
 - [ ] text web browser
 
 **7. physical**: optional, since the outline's intro now says "software only"
+bring it up on FPGA 10 de nano
 - [ ] jtag bitbang, fpga board, bringup

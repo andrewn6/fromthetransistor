@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # ftt - build and run things from the repo root
 #
-#   scripts/ftt sim [fast]          rebuild obj_dir_cpu/cpu_sim (fast: sd clock HALF=2)
+#   scripts/ftt sim [real]          rebuild obj_dir_cpu/cpu_sim (sd clock HALF=2, real: 63 like the board)
 #   scripts/ftt disk                build section4/build/fs.img (hello.txt, big.txt)
-#   scripts/ftt kernel [cycle]      user programs, disk, kernel, then run the os tests
-#                                   (cycle: when the uart input starts, default 10000000)
-#   scripts/ftt test name [text]    build and run a bare-metal test, e.g. sdtest, timertest
+#   scripts/ftt kernel [cycle]      user programs, disk, kernel, then run the os tests on the sd card
+#                                   (cycle: when the uart input starts, default 8000000)
+#   scripts/ftt test name [text]    build and run a cpu test, e.g. sdtest, timertest
 #                                   (text: what to send on the uart, default x)
+#   scripts/ftt verilog             build and run the module testbenches (blink, uart, ethernet, mmu)
+#   scripts/ftt all                 verilog, every cpu test, then the kernel, with a summary
 set -e
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,7 +16,7 @@ SIM="$ROOT/obj_dir_cpu/cpu_sim"
 BUILD="$ROOT/section4/build"
 
 usage() {
-    sed -n '2,9p' "$0"
+    sed -n '2,11p' "$0"
     exit 1
 }
 
@@ -24,9 +26,10 @@ build() {
 }
 
 cmd_sim() {
-    local half=()
-    if [ "$1" = "fast" ]; then
-        half=(-GSD_HALF=2)
+    # the real sd clock takes ~0.5M cycles a block, too slow for the kernel tests
+    local half=(-GSD_HALF=2)
+    if [ "$1" = "real" ]; then
+        half=()
     fi
     cd "$ROOT"
     verilator --cc section3/soc.v section3/arm7_cpu.v section2/uart.v section4/ethernet.v \
@@ -43,16 +46,17 @@ cmd_disk() {
 }
 
 cmd_kernel() {
-    local cycle="${1:-10000000}"
+    local cycle="${1:-8000000}"
     local progs=()
     local p
-    for p in hello mmaptest consoletest fattest; do
+    for p in hello mmaptest consoletest fattest echo; do
         build --user "../section5/user/$p.c" "$p.elf"
         progs+=(--prog "$p=build/$p.bin")
     done
     cmd_disk
+    cp "$BUILD/fs.img" "$BUILD/sd.img"
     build ../section5/kernel/kernel.c kernel.elf "${progs[@]}"
-    "$SIM" "$BUILD/kernel.bin" 0x10054 --uart hello "$cycle" --disk "$BUILD/fs.img"
+    "$SIM" "$BUILD/kernel.bin" 0x10054 --uart hello "$cycle" --sd "$BUILD/sd.img"
 }
 
 cmd_test() {
@@ -72,10 +76,70 @@ cmd_test() {
         exit 1
     fi
     build "$src" "$name.elf"
-    # a fresh card every run, so writes from the last run don't leak in
-    [ -f "$BUILD/fs.img" ] || cmd_disk
-    cp "$BUILD/fs.img" "$BUILD/sd.img"
-    "$SIM" "$BUILD/$name.bin" 0x10054 --uart "$text" --sd "$BUILD/sd.img"
+    case "$name" in
+        # print through semihosting, so they run under qemu, not the cpu
+        compilertest|vatest)
+            qemu-system-arm -M versatilepb -nographic -semihosting -kernel "$BUILD/$name.elf"
+            ;;
+        # results go to memory: without --uart the sim checks them itself
+        cputest)
+            "$SIM" "$BUILD/$name.bin" 0x10054
+            ;;
+        *)
+            # a fresh card every run, so writes from the last run don't leak in
+            [ -f "$BUILD/fs.img" ] || cmd_disk
+            cp "$BUILD/fs.img" "$BUILD/sd.img"
+            "$SIM" "$BUILD/$name.bin" 0x10054 --uart "$text" --sd "$BUILD/sd.img"
+            ;;
+    esac
+}
+
+# build one module testbench in obj_dir_<name> and run it from dir (where its .vcd lands)
+tb() {
+    local name="$1" top="$2" v="$3" cpp="$4" dir="$5"
+    cd "$ROOT"
+    verilator --cc --trace "$v" --exe "$cpp" --top-module "$top" -Mdir "obj_dir_$name" -o sim
+    make -s -C "obj_dir_$name" -f "V$top.mk"
+    (cd "$ROOT/$dir" && "$ROOT/obj_dir_$name/sim")
+}
+
+cmd_verilog() {
+    tb blink blink_led section2/blink_led.v section2/blink_led_tb.cpp section2
+    tb uart uart section2/uart.v section2/uart_tb.cpp section2
+    tb eth ethernet section4/ethernet.v section4/ethernet_tb.cpp section4
+    tb mmu mmu section5/mmu.v section5/mmu_tb.cpp section5
+}
+
+# run one step quietly, pass if it exits 0 and never prints FAIL
+step() {
+    local label="$1"
+    shift
+    local log="$BUILD/ftt-$label.log"
+    mkdir -p "$BUILD"
+    if "$0" "$@" > "$log" 2>&1 && ! grep -q "FAIL" "$log"; then
+        printf '  ok    %s\n' "$label"
+    else
+        printf '  FAIL  %s  (see %s)\n' "$label" "$log"
+        failed=$((failed + 1))
+    fi
+}
+
+cmd_all() {
+    local t
+    failed=0
+    step verilog verilog
+    step sim sim
+    for t in compilertest cputest shifttest sptest uarttest vatest lrtest \
+             aborttest pagetest svctest timertest usertest sdtest; do
+        step "$t" test "$t"
+    done
+    step kernel kernel
+    if [ "$failed" -eq 0 ]; then
+        echo "all passed"
+    else
+        echo "$failed failed"
+        exit 1
+    fi
 }
 
 case "$1" in
@@ -83,5 +147,7 @@ case "$1" in
     disk)   shift; cmd_disk "$@" ;;
     kernel) shift; cmd_kernel "$@" ;;
     test)   shift; cmd_test "$@" ;;
+    verilog) shift; cmd_verilog "$@" ;;
+    all)    shift; cmd_all "$@" ;;
     *)      usage ;;
 esac
