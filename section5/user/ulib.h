@@ -55,6 +55,10 @@ int list(int i, char *name) {
   return syscall(SYS_LIST, i, (int)name, 0);
 }
 
+int unlink(char *name) {
+  return syscall(SYS_UNLINK, (int)name, 0, 0);
+}
+
 int ustrlen(char *s) {
     int n;
     n = 0;

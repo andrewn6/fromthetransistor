@@ -331,3 +331,35 @@ int fat_read(int f, char *buf, int len) {
     }
     return n;
 }
+
+void fat_free(int c) {
+  int next;
+  while (c >= 2 && c < 0xFF8) {
+    next = fat_next(c);
+    fat_set(c, 0);
+    c = next;
+  }
+}
+
+int fat_unlink() {
+  int i;
+  int c;
+  int next;
+  char *e;
+  to83();
+  for (i = 0; i < root_count; i++) {
+    e = fat_dirent(i);
+    if (e[0] == 0)
+      return -1;
+    if (e[0] !=  0xE5 && (e[11] & 0x18) == 0 && name_match(e)) {
+      c = rd16(e + 26);
+      fat_free(c);
+      e = fat_dirent(i);
+      e[0] = 0xE5;
+      disk_mark();
+      disk_sync();
+      return 0;
+    }
+  }
+  return -1;
+}

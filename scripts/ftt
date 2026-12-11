@@ -49,7 +49,7 @@ cmd_kernel() {
     local cycle="${1:-8000000}"
     local progs=()
     local p
-    for p in hello mmaptest consoletest fattest echo cat ls; do
+    for p in hello mmaptest consoletest fattest echo cat ls rm; do
         build --user "../section5/user/$p.c" "$p.elf"
         progs+=(--prog "$p=build/$p.bin")
     done

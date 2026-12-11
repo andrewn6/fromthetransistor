@@ -90,6 +90,12 @@ int sys_list(int i, char *buf) {
   return fat_list(i, buf);
 }
 
+int sys_unlink(int name) {
+  if (!copy_name(name))
+      return -1;
+  return fat_unlink();
+}
+
 int on_syscall(int n, int a, int b, int c) {
     if (n == SYS_WRITE)
         return sys_write(a, (char *)b, c);
@@ -115,6 +121,8 @@ int on_syscall(int n, int a, int b, int c) {
         return proc_mprotect(a, b, c);
     if (n == SYS_LIST) 
         return sys_list(a, (char *)b);
+    if (n == SYS_UNLINK)
+      return sys_unlink(a);
     kprintf("unknown syscall %d\n", n);
     return -1;
 }
