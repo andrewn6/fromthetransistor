@@ -1,0 +1,18 @@
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/usertest.elf (8761 bytes)
+run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/usertest.elf
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/usertest.bin (5240 bytes), load base 0x10054
+cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/usertest.bin 0x10054
+loaded 5240 bytes at 0x00010054, entry 0x00010054
+sd card 262144 bytes
+ok   kernel: boots in svc mode
+ok   user: cpsr says user
+ok   user: kernel saw the trap come from user
+ok   user: read a user page
+ok   user: kernel page faulted
+ok   user: fsr says kernel only
+ok   user: retried after the kernel allowed it
+ok   user: mmio faulted
+ok   user: far is the uart
+ok   user: movs pc can't reach kernel mode
+USER OK
+halted on svc after 1987729 cycles

@@ -1,0 +1,123 @@
+- V e r i l a t i o n   R e p o r t: Verilator 5.048 2026-04-26 rev vUNKNOWN-built20260426
+- Verilator: Built from 0.031 MB sources in 2 modules, into 0.031 MB in 8 C++ files needing 0.000 MB
+- Verilator: Walltime 0.016 s (elab=0.003, cvt=0.006, bld=0.000); cpu 0.007 s on 1 threads; allocated 10.391 MB
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+- V e r i l a t i o n   R e p o r t: Verilator 5.048 2026-04-26 rev vUNKNOWN-built20260426
+- Verilator: Built from 0.034 MB sources in 2 modules, into 0.042 MB in 8 C++ files needing 0.000 MB
+- Verilator: Walltime 0.005 s (elab=0.000, cvt=0.002, bld=0.000); cpu 0.005 s on 1 threads; allocated 10.703 MB
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+tx framing (capture at mid-bit):
+  PASS: tx 0x55 frame
+  PASS: tx 0xA3 frame
+  PASS: tx 0x00 frame
+rx direct (tb-driven timing, mid-bit resync):
+  PASS: rx 0xC3
+  PASS: rx 0xFF
+  PASS: rx 0x00
+loopback back-to-back:
+  PASS: loopback 0x11
+  PASS: loopback 0x22 right behind it
+
+ALL TESTS PASSED (0 failures)
+- V e r i l a t i o n   R e p o r t: Verilator 5.048 2026-04-26 rev vUNKNOWN-built20260426
+- Verilator: Built from 0.043 MB sources in 2 modules, into 0.113 MB in 8 C++ files needing 0.000 MB
+- Verilator: Walltime 0.013 s (elab=0.002, cvt=0.007, bld=0.000); cpu 0.012 s on 1 threads; allocated 12.375 MB
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+test 1: tx (cpu -> phy)
+  PASS: wire order: preamble, sfd, payload+fcs low nibble first
+  PASS: tx_busy cleared after ipg
+test 2: rx (phy -> cpu)
+  PASS: rx_ready set after frame
+  PASS: rx_crc_ok set
+  PASS: rx_len == payload + fcs
+  PASS: rx buffer contents match frame + fcs
+  PASS: rx_ready cleared by cpu ack
+test 3: loopback (tx wired to rx)
+  PASS: wire capture: whole frame on the wire
+  PASS: rx_ready set after loopback
+  PASS: loopback frame passes crc
+  PASS: rx_len == tx payload + fcs
+  PASS: loopback: received frame identical to transmitted frame
+test 4: rx bad crc (corrupted fcs)
+  PASS: rx_ready set, frame still delivered
+  PASS: rx_crc_ok clear, driver must drop it
+test 5: mdio smoke (busy lifecycle)
+  PASS: mdio_busy went high after go
+  PASS: mdio_busy cleared after 32 bits
+
+ALL TESTS PASSED (0 failures)
+- V e r i l a t i o n   R e p o r t: Verilator 5.048 2026-04-26 rev vUNKNOWN-built20260426
+- Verilator: Built from 0.035 MB sources in 2 modules, into 0.093 MB in 8 C++ files needing 0.000 MB
+- Verilator: Walltime 0.008 s (elab=0.000, cvt=0.004, bld=0.000); cpu 0.008 s on 1 threads; allocated 11.422 MB
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+off: pa == va                  got 00012344 want 00012344  ok
+off: no stall                  got 00000000 want 00000000  ok
+off: no fault                  got 00000000 want 00000000  ok
+ctrl: ttbr readback            got 00100000 want 00100000  ok
+ctrl: enable readback          got 00000001 want 00000001  ok
+miss: stalls                   got 00000001 want 00000001  ok
+miss: pa is the pte            got 00100040 want 00100040  ok
+hit: no stall                  got 00000000 want 00000000  ok
+hit: pa translated             got 00020008 want 00020008  ok
+hit: data                      got deadbeef want deadbeef  ok
+store: lands at pa             got 00001234 want 00001234  ok
+store: va untouched            got 00000000 want 00000000  ok
+store miss: pte intact         got 00020003 want 00020003  ok
+store miss: data at pa         got 00000055 want 00000055  ok
+ro store: fault                got 00000001 want 00000001  ok
+ro store: mem_we masked        got 00000000 want 00000000  ok
+ro store: memory unchanged     got 00000000 want 00000000  ok
+not present: fault             got 00000001 want 00000001  ok
+not present: no re-walk        got 00000000 want 00000000  ok
+above 16MB: fault              got 00000001 want 00000001  ok
+above 16MB: no walk            got 00000000 want 00000000  ok
+user on kernel page: fault     got 00000001 want 00000001  ok
+user on user page: ok          got 00000000 want 00000000  ok
+mmio: pa == va                 got 40001004 want 40001004  ok
+mmio: no stall                 got 00000000 want 00000000  ok
+mmio: no fault                 got 00000000 want 00000000  ok
+ctrl write: mem_we masked      got 00000000 want 00000000  ok
+no mem_req: no walk            got 00000000 want 00000000  ok
+conflict: evicted, re-walks    got 00000001 want 00000001  ok
+ttbr write: flushes tlb        got 00000001 want 00000001  ok
+stale pte: old frame           got 00020008 want 00020008  ok
+after flush: new frame         got 00022008 want 00022008  ok
+disabled: pa == va             got 00010008 want 00010008  ok
+disabled: no stall             got 00000000 want 00000000  ok
+ALL 34 CHECKS PASS

@@ -31,7 +31,7 @@ int main() {
     for (i = 0; i < PT_ENTRIES; i++)
         pt[i] = 0;
 
-    map_range(pt, 0x00010000, 16, PTE_PRESENT | PTE_WRITE | PTE_USER);
+    map_range(pt, 0x00010000, KERNEL_PAGES, PTE_PRESENT | PTE_WRITE | PTE_USER);
     map_range(pt, 0x00100000, 16, PTE_PRESENT | PTE_WRITE);
     map_range(pt, 0x007F0000, 8, PTE_PRESENT | PTE_WRITE | PTE_USER);
     map_range(pt, 0x007F8000, 8, PTE_PRESENT | PTE_WRITE);

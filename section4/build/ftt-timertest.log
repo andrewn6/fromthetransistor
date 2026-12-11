@@ -1,0 +1,17 @@
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/timertest.elf (6706 bytes)
+run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/timertest.elf
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/timertest.bin (3636 bytes), load base 0x10054
+cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/timertest.bin 0x10054
+loaded 3636 bytes at 0x00010054, entry 0x00010054
+sd card 262144 bytes
+ok   boot: interrupts masked
+ok   timer: counting down
+ok   masked: no ticks taken
+ok   unmasked: pending tick taken
+ok   ticks land mid-loop without breaking it
+ok   more ticks arrived
+ok   disabled again: no new ticks
+ok   preempt: kernel got control back from a spinning user
+ok   preempt: interrupts were on in user mode
+TIMER OK
+halted on svc after 1910238 cycles

@@ -1,0 +1,25 @@
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/cputest.elf (4776 bytes)
+run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/cputest.elf
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/cputest.bin (3092 bytes), load base 0x10054
+cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/cputest.bin 0x10054
+loaded 3092 bytes at 0x00010054, entry 0x00010054
+halted on svc after 32098 cycles
+check 0: got         55 want         55  ok
+check 1: got       5050 want       5050  ok
+check 2: got          3 want          3  ok
+check 3: got          2 want          2  ok
+check 4: got       3000 want       3000  ok
+check 5: got         34 want         34  ok
+check 6: got     104105 want     104105  ok
+check 7: got         25 want         25  ok
+check 8: got        218 want        218  ok
+check 9: got        255 want        255  ok
+check 10: got        240 want        240  ok
+check 11: got       1024 want       1024  ok
+check 12: got         64 want         64  ok
+check 13: got 4294967292 want 4294967292  ok
+check 14: got          8 want          8  ok
+check 15: got         40 want         40  ok
+check 16: got      65280 want      65280  ok
+check 17: got 4026531840 want 4026531840  ok
+ALL 18 CHECKS PASS

@@ -1,0 +1,23 @@
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/shifttest.elf (5398 bytes)
+run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/shifttest.elf
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/shifttest.bin (3012 bytes), load base 0x10054
+cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/shifttest.bin 0x10054
+loaded 3012 bytes at 0x00010054, entry 0x00010054
+sd card 262144 bytes
+ok   lsr by 0 keeps the value
+ok   lsl by 0 keeps the value
+ok   asr by 0 keeps the value
+ok   lsr by 4
+ok   asr by 4 keeps the sign
+ok   lsr by 31
+ok   lsr by 32 is 0
+ok   lsl by 32 is 0
+ok   asr by 32 is all sign bits
+ok   lsr by 40 is 0
+ok   unsigned >=
+ok   unsigned >= equal
+ok   unsigned >= false
+ok   pointer >=
+ok   pointer >= false
+SHIFT OK
+halted on svc after 1555953 cycles

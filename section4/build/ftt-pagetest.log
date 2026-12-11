@@ -1,0 +1,19 @@
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/pagetest.elf (6889 bytes)
+run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/pagetest.elf
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/pagetest.bin (4040 bytes), load base 0x10054
+cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/pagetest.bin 0x10054
+loaded 4040 bytes at 0x00010054, entry 0x00010054
+sd card 262144 bytes
+ok   enabled, still running
+ok   ctrl readback
+ok   ttbr readback
+ok   remap: write lands in frame1
+ok   remap: read back through va
+ok   switch: write lands in frame2
+ok   switch: frame1 untouched
+ok   switch back: va sees frame1
+ok   switch again: va sees frame2
+ok   edit + flush: va moved
+ok   disabled, still running
+PAGING OK
+halted on svc after 2411551 cycles

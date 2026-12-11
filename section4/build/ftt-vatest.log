@@ -1,0 +1,9 @@
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/vatest.elf (5610 bytes)
+run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/vatest.elf
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/vatest.bin (3056 bytes), load base 0x10054
+cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/vatest.bin 0x10054
+hello varargs! -7 3000000000
+hex=beef char=Q%
+sum3(abc): 60
+macro=42 from a macro
+next=43

@@ -1,0 +1,23 @@
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/aborttest.elf (8085 bytes)
+run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/aborttest.elf
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/aborttest.bin (4916 bytes), load base 0x10054
+cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/aborttest.bin 0x10054
+loaded 4916 bytes at 0x00010054, entry 0x00010054
+sd card 262144 bytes
+ok   not present: one fault
+ok   not present: data abort
+ok   not present: far
+ok   not present: fsr
+ok   not present: retried store landed
+ok   read-only: read ok
+ok   read-only: no fault on read
+ok   read-only: store faulted
+ok   read-only: fsr
+ok   read-only: retried store landed
+ok   prefetch: fault
+ok   prefetch: prefetch abort
+ok   prefetch: fsr
+ok   prefetch: code ran at new va
+ok   mapped: no fault
+ABORT OK
+halted on svc after 2331405 cycles

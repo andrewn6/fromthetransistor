@@ -45,7 +45,7 @@ all green:
 build commands (repo root):
 - soc sim: rm -rf obj_dir_cpu && verilator --cc section3/soc.v
   section3/arm7_cpu.v section2/uart.v section4/ethernet.v --exe
-  section3/cpu_tb.cpp --top-module soc -Mdir obj_dir_cpu -o cpu_sim
+  tb/cpu_tb.cpp --top-module soc -Mdir obj_dir_cpu -o cpu_sim
   then make -C obj_dir_cpu -f Vsoc.mk -j4
 - NOTE: obj_dir_cpu lives at REPO ROOT, not section3/
 - C programs: cd section4 && uv run build.py file.c file.elf

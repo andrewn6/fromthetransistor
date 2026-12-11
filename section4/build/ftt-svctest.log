@@ -1,0 +1,16 @@
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/svctest.elf (5489 bytes)
+run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/svctest.elf
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/svctest.bin (2904 bytes), load base 0x10054
+cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/svctest.bin 0x10054
+loaded 2904 bytes at 0x00010054, entry 0x00010054
+sd card 262144 bytes
+ok   no handler: returns -1
+ok   args in, result out
+ok   handler ran once
+ (hello from inside a syscall)
+ok   handler can do io
+ok   unknown number
+ok   locals survive
+ok   result with locals
+SVC OK
+halted on svc after 889519 cycles

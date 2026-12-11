@@ -14,7 +14,7 @@
 #define STACK_SIZE 0x8000
 #define USER_BASE 0x00400000
 #define USER_ENTRY 0x00400054
-#define CODE_PHYS 0x00020000
+#define CODE_PHYS 0x00110000
 #define CODE_SIZE 0x10000
 #define CODE_PAGES 16
 
@@ -56,7 +56,7 @@ void proc_map(int i) {
     pt = (int *)proc_pt(i);
     for (j = 0; j < PT_ENTRIES; j++)
         pt[j] = 0;
-    map_range(pt, 0x00010000, 16, PTE_PRESENT | PTE_WRITE | PTE_USER);
+    map_range(pt, 0x00010000, KERNEL_PAGES, PTE_PRESENT | PTE_WRITE | PTE_USER);
     map_range(pt, 0x00100000, 16, PTE_PRESENT | PTE_WRITE);
     map_range(pt, 0x007F8000, 8, PTE_PRESENT | PTE_WRITE);
     map_range(pt, POOL_PHYS, POOL_PAGES, PTE_PRESENT | PTE_WRITE);
@@ -155,8 +155,8 @@ void schedule(int *frame) {
 int user_ok(int addr, int len) {
     if (len < 0)
         return 0;
-    if (addr >= 0x00010000 && addr < 0x00020000)
-        return len <= 0x00020000 - addr;
+    if (addr >= 0x00010000 && addr < KERNEL_END)
+        return len <= KERNEL_END - addr;
     if (addr >= USER_STACK && addr < USER_SP)
         return len <= USER_SP - addr;
     if (addr >= USER_BASE && addr < USER_BASE + CODE_SIZE)

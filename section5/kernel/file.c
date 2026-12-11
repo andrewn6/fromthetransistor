@@ -6,6 +6,13 @@
 #define DISK_BASE 0x000C0000
 #define DISK_PAGES 64
 
+// the kernel image: 0x10000 up to the page pool
+#define KERNEL_END 0x00050000
+#define KERNEL_PAGES 64
+#define KERNEL_END 0x00050000
+#define KERNEL_PAGES 64 
+
+
 int file_type[16];
 int file_ref[16];
 int proc_fd[24];    // NPROC * NFD: file index + 1, 0 means closed

@@ -1,0 +1,17 @@
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/sptest.elf (6946 bytes)
+run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/sptest.elf
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/sptest.bin (3940 bytes), load base 0x10054
+cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/sptest.bin 0x10054
+loaded 3940 bytes at 0x00010054, entry 0x00010054
+sd card 262144 bytes
+ok   kernel: boots on the kernel stack
+ok   user: runs on the user stack
+ok   svc: handler runs on the kernel stack
+ok   svc: user sp is back after the trap
+ok   svc: user locals survive
+ok   svc: kernel stack doesn't leak per trap
+ok   irq: handler runs on the kernel stack
+ok   irq: user sp is back after the tick
+ok   user: enter_mode from user sets sp
+SP OK
+halted on svc after 1609576 cycles

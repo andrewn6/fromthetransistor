@@ -125,21 +125,25 @@ void user_main() {
         bad = 1;
     pid = fork();
     if (pid == 0) {
-      execv("echo", "hello sh");
-      exit(99);
-    }
-    pid = fork();
-    if (pid == 0) {
-      execv("cat", "hello.txt");
-      exit(99);
+        execv("echo", "hello sh");
+        exit(99);
     }
     if (wait(&status) != pid || status != 8)
         bad = 1;
     pid = fork();
     if (pid == 0) {
-      execv("cat", "nope.txt");
-      exit(99);
+        execv("cat", "hello.txt");
+        exit(99);
     }
+    if (wait(&status) != pid || status != 0)
+        bad = 1;
+    pid = fork();
+    if (pid == 0) {
+        execv("cat", "nope.txt");
+        exit(99);
+    }
+    if (wait(&status) != pid || status != 1)
+        bad = 1;
     if (exec("nope") != -1)
         bad = 1;
     if (write(STDOUT, (char *)0x00100000, 1) != -1)

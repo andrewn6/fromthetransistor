@@ -1,4 +1,4 @@
-// cputest.c - runs on the verilator arm7_cpu (section3/cpu_tb.cpp).
+// cputest.c - runs on the verilator arm7_cpu (tb/cpu_tb.cpp).
 //
 // no semihosting here: on the cpu, svc just halts. results go to a fixed
 // memory area the testbench checks word by word.
