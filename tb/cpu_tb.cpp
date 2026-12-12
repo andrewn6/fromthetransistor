@@ -32,6 +32,7 @@
 #include <cstdlib>
 #include <vector>
 #include <deque>
+#include <string>
 
 static const uint32_t SRAM_BASE = 0x00010000, SRAM_SIZE = 0x00200000;
 static const uint32_t DISK_BASE = 0x000C0000, DISK_SIZE = 0x00040000;
@@ -155,6 +156,8 @@ struct TxDecoder {
   bool busy = false;
   int count = 0, bit = 0;
   uint8_t byte = 0;
+  uint8_t last = 0;
+  bool prompt = false;   // set when "$ " goes by
 
   void step(int line) {
     if (!busy) {
@@ -172,7 +175,12 @@ struct TxDecoder {
       bit++;
       count = BAUD_DIV;
     } else {
-      if (line) { putchar(byte); fflush(stdout); }
+      if (line) {
+        putchar(byte);
+        fflush(stdout);
+        if (last == '$' && byte == ' ') prompt = true;
+        last = byte;
+      }
       busy = false;
     }
   }
@@ -184,6 +192,7 @@ struct RxDriver {
 
   void load(const char* s, uint64_t at) {
     start = at;
+    bits.clear();
     for (; *s; s++) {
       bits.push_back(0);
       for (int i = 0; i < 8; i++) bits.push_back((*s >> i) & 1);
@@ -391,8 +400,12 @@ int main(int argc, char** argv) {
   // --sd img: the same image behind the pretend sd card instead
   const char* disk = 0;
   const char* sdimg = 0;
-  while (argc >= 5 && (strcmp(argv[argc - 2], "--disk") == 0 || strcmp(argv[argc - 2], "--sd") == 0)) {
+  // --sh "ls;exit": commands to type, one per shell prompt
+  std::string script;
+  while (argc >= 5 && (strcmp(argv[argc - 2], "--disk") == 0 || strcmp(argv[argc - 2], "--sd") == 0 ||
+                       strcmp(argv[argc - 2], "--sh") == 0)) {
     if (strcmp(argv[argc - 2], "--disk") == 0) disk = argv[argc - 1];
+    else if (strcmp(argv[argc - 2], "--sh") == 0) script = argv[argc - 1];
     else sdimg = argv[argc - 1];
     argc -= 2;
   }
@@ -400,7 +413,7 @@ int main(int argc, char** argv) {
   bool uart_mode = (argc == 5 || argc == 6) && strcmp(argv[3], "--uart") == 0;
   bool eth_mode = argc == 5 && strcmp(argv[3], "--eth") == 0;
   if (argc != 3 && !uart_mode && !eth_mode) {
-    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject] [--disk img] [--sd img]\n");
+    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject] [--disk img] [--sd img] [--sh cmds]\n");
     return 1;
   }
 
@@ -547,6 +560,15 @@ int main(int argc, char** argv) {
     rd_addr = wa;
     rd_byte = wb;
     txd.step(top->uart_tx);
+    if (txd.prompt) {
+      txd.prompt = false;
+      if (!script.empty()) {
+        size_t end = script.find(';');
+        std::string cmd = script.substr(0, end) + "\n";
+        script = end == std::string::npos ? "" : script.substr(end + 1);
+        rxd.load(cmd.c_str(), cycles + 200000);
+      }
+    }
     card.step(top->sd_cs, top->sd_sclk, top->sd_mosi);
     cycles++;
   }

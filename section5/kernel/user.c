@@ -20,7 +20,7 @@ int wait(int *status) {
 
 void print_digit(int n) {
     char *digits;
-    digits = "123456789";
+    digits = "0123456789";
     write(STDOUT, digits + n, 1);
 }
 
@@ -56,6 +56,20 @@ void print(char *s) {
     write(STDOUT, s, ustrlen(s));
 }
 
+
+int spawn(char *name, char *arg) {
+  int pid;
+  int status;
+  pid = fork();
+  if (pid == 0) {
+    execv(name, arg);
+    exit(99);
+  }
+  if (wait(&status) != pid)
+      return -1;
+  return status;
+}
+
 void user_main() {
     int i;
     int pid;
@@ -83,7 +97,7 @@ void user_main() {
     for (i = 0; i < 2; i++) {
         status = 0;
         pid = wait(&status);
-        print("repead pid");
+        print("reaped pid ");
         print_digit(pid);
         print(" code ");
         print_digit(status);
@@ -151,6 +165,15 @@ void user_main() {
         exit(99);
     }
     if (wait(&status) != pid || status != 3)
+        bad = 1;
+    // rm: gone from ls, and a second rm fails
+    if (spawn("rm", "new.txt") != 0)
+        bad = 1;
+    if (spawn("rm", "new.txt") != 1)
+        bad = 1;
+    if (spawn("ls", "") != 2)
+        bad = 1;
+    if (spawn("sh", "") != 0)
         bad = 1;
     if (exec("nope") != -1)
         bad = 1;

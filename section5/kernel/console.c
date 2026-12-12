@@ -55,6 +55,8 @@ void kprintf(char *fmt, ...) {
             uputc(va_arg(ap, int));
         } else if (*p == 's') {
             kputs(va_arg(ap, char *));
+        } else if (*p == '%') {
+            uputc('%');
         } else if (*p == 0) {
             break;
         }
