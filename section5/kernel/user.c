@@ -164,14 +164,14 @@ void user_main() {
         execv("ls", "");
         exit(99);
     }
-    if (wait(&status) != pid || status != 3)
+    if (wait(&status) != pid || status != 7)
         bad = 1;
     // rm: gone from ls, and a second rm fails
     if (spawn("rm", "new.txt") != 0)
         bad = 1;
     if (spawn("rm", "new.txt") != 1)
         bad = 1;
-    if (spawn("ls", "") != 2)
+    if (spawn("ls", "") != 6)
         bad = 1;
     if (spawn("sh", "") != 0)
         bad = 1;
@@ -184,5 +184,7 @@ void user_main() {
         print("FORK OK\n");
     else 
         print("FORK FAIL\n");
-    exit(bad);
+    execv("sh", "");
+    print("init: no sh \n");
+    exit(1);
 }

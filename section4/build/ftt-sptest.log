@@ -1,7 +1,7 @@
 built /Users/andrew/dev/misc/fromthetransistor/section4/build/sptest.elf (6946 bytes)
 run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/sptest.elf
 flat /Users/andrew/dev/misc/fromthetransistor/section4/build/sptest.bin (3940 bytes), load base 0x10054
-cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/sptest.bin 0x10054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/sptest.bin 0x10054
 loaded 3940 bytes at 0x00010054, entry 0x00010054
 sd card 262144 bytes
 ok   kernel: boots on the kernel stack

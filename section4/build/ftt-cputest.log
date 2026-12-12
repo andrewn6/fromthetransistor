@@ -1,7 +1,7 @@
 built /Users/andrew/dev/misc/fromthetransistor/section4/build/cputest.elf (4776 bytes)
 run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/cputest.elf
 flat /Users/andrew/dev/misc/fromthetransistor/section4/build/cputest.bin (3092 bytes), load base 0x10054
-cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/cputest.bin 0x10054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/cputest.bin 0x10054
 loaded 3092 bytes at 0x00010054, entry 0x00010054
 halted on svc after 32098 cycles
 check 0: got         55 want         55  ok

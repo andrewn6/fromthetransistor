@@ -1,29 +1,9 @@
 - V e r i l a t i o n   R e p o r t: Verilator 5.048 2026-04-26 rev vUNKNOWN-built20260426
-- Verilator: Built from 0.031 MB sources in 2 modules, into 0.031 MB in 8 C++ files needing 0.000 MB
-- Verilator: Walltime 0.016 s (elab=0.003, cvt=0.006, bld=0.000); cpu 0.007 s on 1 threads; allocated 10.391 MB
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
+- Verilator: Built from 0.000 MB sources in 0 modules, into 0.000 MB in 0 C++ files needing 0.000 MB
+- Verilator: Walltime 0.001 s (elab=0.000, cvt=0.000, bld=0.000); cpu 0.001 s on 1 threads; allocated 3.641 MB
 - V e r i l a t i o n   R e p o r t: Verilator 5.048 2026-04-26 rev vUNKNOWN-built20260426
-- Verilator: Built from 0.034 MB sources in 2 modules, into 0.042 MB in 8 C++ files needing 0.000 MB
-- Verilator: Walltime 0.005 s (elab=0.000, cvt=0.002, bld=0.000); cpu 0.005 s on 1 threads; allocated 10.703 MB
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
+- Verilator: Built from 0.000 MB sources in 0 modules, into 0.000 MB in 0 C++ files needing 0.000 MB
+- Verilator: Walltime 0.001 s (elab=0.000, cvt=0.000, bld=0.000); cpu 0.001 s on 1 threads; allocated 3.625 MB
 tx framing (capture at mid-bit):
   PASS: tx 0x55 frame
   PASS: tx 0xA3 frame
@@ -38,18 +18,8 @@ loopback back-to-back:
 
 ALL TESTS PASSED (0 failures)
 - V e r i l a t i o n   R e p o r t: Verilator 5.048 2026-04-26 rev vUNKNOWN-built20260426
-- Verilator: Built from 0.043 MB sources in 2 modules, into 0.113 MB in 8 C++ files needing 0.000 MB
-- Verilator: Walltime 0.013 s (elab=0.002, cvt=0.007, bld=0.000); cpu 0.012 s on 1 threads; allocated 12.375 MB
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
+- Verilator: Built from 0.000 MB sources in 0 modules, into 0.000 MB in 0 C++ files needing 0.000 MB
+- Verilator: Walltime 0.001 s (elab=0.000, cvt=0.000, bld=0.000); cpu 0.001 s on 1 threads; allocated 3.672 MB
 test 1: tx (cpu -> phy)
   PASS: wire order: preamble, sfd, payload+fcs low nibble first
   PASS: tx_busy cleared after ipg
@@ -74,18 +44,8 @@ test 5: mdio smoke (busy lifecycle)
 
 ALL TESTS PASSED (0 failures)
 - V e r i l a t i o n   R e p o r t: Verilator 5.048 2026-04-26 rev vUNKNOWN-built20260426
-- Verilator: Built from 0.035 MB sources in 2 modules, into 0.093 MB in 8 C++ files needing 0.000 MB
-- Verilator: Walltime 0.008 s (elab=0.000, cvt=0.004, bld=0.000); cpu 0.008 s on 1 threads; allocated 11.422 MB
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
-warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
-1 warning generated.
+- Verilator: Built from 0.000 MB sources in 0 modules, into 0.000 MB in 0 C++ files needing 0.000 MB
+- Verilator: Walltime 0.001 s (elab=0.000, cvt=0.000, bld=0.000); cpu 0.001 s on 1 threads; allocated 3.656 MB
 off: pa == va                  got 00012344 want 00012344  ok
 off: no stall                  got 00000000 want 00000000  ok
 off: no fault                  got 00000000 want 00000000  ok

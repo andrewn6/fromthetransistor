@@ -5,6 +5,7 @@
 #   scripts/ftt disk                build section4/build/fs.img (hello.txt, big.txt)
 #   scripts/ftt kernel [cycle]      user programs, disk, kernel, then run the os tests on the sd card
 #                                   (cycle: when the uart input starts, default 8000000)
+#   scripts/ftt run                 boot the os and type into its shell (exit or ctrl-d to stop)
 #   scripts/ftt test name [text]    build and run a cpu test, e.g. sdtest, timertest
 #                                   (text: what to send on the uart, default x)
 #   scripts/ftt verilog             build and run the module testbenches (blink, uart, ethernet, mmu)
@@ -16,7 +17,7 @@ SIM="$ROOT/obj_dir_cpu/cpu_sim"
 BUILD="$ROOT/section4/build"
 
 usage() {
-    sed -n '2,11p' "$0"
+    sed -n '2,12p' "$0"
     exit 1
 }
 
@@ -42,21 +43,40 @@ cmd_disk() {
     mkdir -p "$BUILD"
     printf 'hello from fat\n' > "$BUILD/hello.txt"
     python3 -c "import sys; sys.stdout.write(''.join(chr(97 + i % 26) for i in range(1300)))" > "$BUILD/big.txt"
-    uv run "$ROOT/section5/mkfat.py" "$BUILD/fs.img" "$BUILD/hello.txt" "$BUILD/big.txt"
+    uv run "$ROOT/section5/mkfat.py" "$BUILD/fs.img" "$BUILD/hello.txt" "$BUILD/big.txt" "$@"
+}
+
+# user programs, a fresh disk, then the kernel with the programs bundled in
+build_kernel() {
+    local progs=()
+    local files=()
+    local p
+    for p in hello mmaptest consoletest fattest sh; do
+        build --user "../section5/user/$p.c" "$p.elf"
+        progs+=(--prog "$p=build/$p.bin")
+    done
+    mkdir -p "$BUILD/disk"
+    for p in echo cat ls rm; do
+        build --user "../section5/user/$p.c" "$p.elf"
+        cp "$BUILD/$p.bin" "$BUILD/disk/$p"
+        files+=("$BUILD/disk/$p")
+    done
+    cmd_disk "${files[@]}"
+    cp "$BUILD/fs.img" "$BUILD/sd.img"
+    build ../section5/kernel/kernel.c kernel.elf "${progs[@]}"
 }
 
 cmd_kernel() {
     local cycle="${1:-8000000}"
-    local progs=()
-    local p
-    for p in hello mmaptest consoletest fattest echo cat ls rm; do
-        build --user "../section5/user/$p.c" "$p.elf"
-        progs+=(--prog "$p=build/$p.bin")
-    done
-    cmd_disk
-    cp "$BUILD/fs.img" "$BUILD/sd.img"
-    build ../section5/kernel/kernel.c kernel.elf "${progs[@]}"
-    "$SIM" "$BUILD/kernel.bin" 0x10054 --uart hello "$cycle" --sd "$BUILD/sd.img"
+    build_kernel
+    # the first exit ends the test shell, the rest goes to pid 1's
+    "$SIM" "$BUILD/kernel.bin" 0x10054 --uart hello "$cycle" --sd "$BUILD/sd.img" \
+       --sh "ls;echo hi there;cat hello.txt;nope;hello.txt;exit;echo from init;exit"
+}
+
+cmd_run() {
+    build_kernel
+    "$SIM" "$BUILD/kernel.bin" 0x10054 --uart hello 8000000 --sd "$BUILD/sd.img" --sh "exit;-"
 }
 
 cmd_test() {
@@ -146,6 +166,7 @@ case "$1" in
     sim)    shift; cmd_sim "$@" ;;
     disk)   shift; cmd_disk "$@" ;;
     kernel) shift; cmd_kernel "$@" ;;
+    run)    shift; cmd_run "$@" ;;
     test)   shift; cmd_test "$@" ;;
     verilog) shift; cmd_verilog "$@" ;;
     all)    shift; cmd_all "$@" ;;

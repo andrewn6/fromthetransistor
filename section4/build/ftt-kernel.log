@@ -1,33 +1,45 @@
-built /Users/andrew/dev/misc/fromthetransistor/section4/build/hello.elf (4446 bytes)
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/hello.elf (5261 bytes)
 run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/hello.elf
-flat /Users/andrew/dev/misc/fromthetransistor/section4/build/hello.bin (2224 bytes), load base 0x400054
-cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/hello.bin 0x400054
-built /Users/andrew/dev/misc/fromthetransistor/section4/build/mmaptest.elf (6461 bytes)
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/hello.bin (2824 bytes), load base 0x400054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/hello.bin 0x400054
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/mmaptest.elf (7276 bytes)
 run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/mmaptest.elf
-flat /Users/andrew/dev/misc/fromthetransistor/section4/build/mmaptest.bin (3704 bytes), load base 0x400054
-cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/mmaptest.bin 0x400054
-built /Users/andrew/dev/misc/fromthetransistor/section4/build/consoletest.elf (5948 bytes)
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/mmaptest.bin (4304 bytes), load base 0x400054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/mmaptest.bin 0x400054
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/consoletest.elf (6763 bytes)
 run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/consoletest.elf
-flat /Users/andrew/dev/misc/fromthetransistor/section4/build/consoletest.bin (3244 bytes), load base 0x400054
-cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/consoletest.bin 0x400054
-built /Users/andrew/dev/misc/fromthetransistor/section4/build/fattest.elf (8669 bytes)
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/consoletest.bin (3844 bytes), load base 0x400054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/consoletest.bin 0x400054
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/fattest.elf (9484 bytes)
 run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/fattest.elf
-flat /Users/andrew/dev/misc/fromthetransistor/section4/build/fattest.bin (5120 bytes), load base 0x400054
-cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/fattest.bin 0x400054
-built /Users/andrew/dev/misc/fromthetransistor/section4/build/echo.elf (4356 bytes)
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/fattest.bin (5720 bytes), load base 0x400054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/fattest.bin 0x400054
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/sh.elf (7021 bytes)
+run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/sh.elf
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/sh.bin (4020 bytes), load base 0x400054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/sh.bin 0x400054
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/echo.elf (5171 bytes)
 run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/echo.elf
-flat /Users/andrew/dev/misc/fromthetransistor/section4/build/echo.bin (2156 bytes), load base 0x400054
-cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/echo.bin 0x400054
-built /Users/andrew/dev/misc/fromthetransistor/section4/build/cat.elf (4800 bytes)
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/echo.bin (2756 bytes), load base 0x400054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/echo.bin 0x400054
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/cat.elf (5615 bytes)
 run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/cat.elf
-flat /Users/andrew/dev/misc/fromthetransistor/section4/build/cat.bin (2504 bytes), load base 0x400054
-cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/cat.bin 0x400054
-/Users/andrew/dev/misc/fromthetransistor/section4/build/fs.img: 2 files, 4 clusters used
-built /Users/andrew/dev/misc/fromthetransistor/section4/build/kernel.elf (82811 bytes)
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/cat.bin (3104 bytes), load base 0x400054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/cat.bin 0x400054
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/ls.elf (5502 bytes)
+run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/ls.elf
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/ls.bin (2992 bytes), load base 0x400054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/ls.bin 0x400054
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/rm.elf (5240 bytes)
+run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/rm.elf
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/rm.bin (2800 bytes), load base 0x400054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/rm.bin 0x400054
+/Users/andrew/dev/misc/fromthetransistor/section4/build/fs.img: 6 files, 29 clusters used
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/kernel.elf (91305 bytes)
 run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/kernel.elf
-flat /Users/andrew/dev/misc/fromthetransistor/section4/build/kernel.bin (62828 bytes), load base 0x10054
-cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/kernel.bin 0x10054
-loaded 62828 bytes at 0x00010054, entry 0x00010054
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/kernel.bin (68984 bytes), load base 0x10054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/kernel.bin 0x10054
+loaded 68984 bytes at 0x00010054, entry 0x00010054
 sd card 262144 bytes
 kernel: boot
 kernel: paging on
@@ -37,10 +49,10 @@ kernel: starting processes
 got: hello
 CONSOLE OK
 pid 2 exit 0
-2332323232pid 3 exit 6
-pid 2 exit 5
-repead pid3 code 6
-repead pid4 code 7
+1221212121pid 3 exit 6
+reaped pid pid 2 exit 5
+3 code 6
+reaped pid 2 code 5
 pid 2 exit 7
 hello from a seperate program
 pid 2 exit 42
@@ -58,7 +70,43 @@ jello from fat
 pid 2 exit 0
 cat: no such file 
 pid 2 exit 1
+hello.txt 15
+big.txt 1300
+echo 2756
+cat 3104
+ls 2992
+rm 2800
+new.txt 640
+pid 2 exit 7
+pid 2 exit 0
+rm: no such file 
+pid 2 exit 1
+hello.txt 15
+big.txt 1300
+echo 2756
+cat 3104
+ls 2992
+rm 2800
+pid 2 exit 6
+$ hello.txt 15
+big.txt 1300
+echo 2756
+cat 3104
+ls 2992
+rm 2800
+pid 3 exit 6
+$ hi there
+pid 3 exit 8
+$ jello from fat
+pid 3 exit 0
+$ sh: not found 
+pid 3 exit 127
+$ sh: not found 
+pid 3 exit 127
+$ pid 2 exit 0
 FORK OK
-pid 1 exit 0
+$ from init
+pid 2 exit 9
+$ pid 1 exit 0
 all processes exited
-halted on svc after 35983345 cycles
+halted on svc after 84584261 cycles

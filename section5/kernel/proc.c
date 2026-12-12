@@ -378,6 +378,7 @@ int prog_find() {
 
 int proc_exec(int name, int arg) {
     int entry;
+    int f;
     int *e;
     int size;
     int k;
@@ -386,26 +387,41 @@ int proc_exec(int name, int arg) {
     int *dst;
     int *frame;
     char *d;
-
+    
     if (!copy_name(name))
-        return -1;
+      return -1;
     if (!copy_arg(arg))
-        return -1;
+      return -1;
+    f =  -1;
     entry = prog_find();
-    if (entry == 0)
-        return -1;
-    e = (int *)entry;
-    size = e[5];
-    if (0x54 + size > CODE_SIZE)
-        return -1;
+    if (entry) {
+      e = (int *)entry;
+      size = e[5];
+    } else {
+      f = fat_prog();
+      if (f < 0)
+          return -1;
+      size = file_size[f];
+    }
+    if (size == 0 || 0x54 + size > CODE_SIZE) {
+      if (f >= 0) 
+          file_put(f);
+      return -1;
+    }
 
-    a = prog_table() + e[4];
-    src = (int *) a;
-    a = proc_code_phys(cur) + 0x54;
-    dst = (int *)a;
-    for (k = 0; k < size / 4; k++)
+    if (entry) {
+      a = prog_table() + e[4];
+      src = (int *)a;
+      a = proc_code_phys(cur) + 0x54;
+      dst = (int *)a;
+      for (k = 0; k < size / 4; k++)
         dst[k] = src[k];
-    proc_size[cur] = size;
+    } else {
+      a = proc_code_phys(cur) + 0x54;
+      fat_read(f, (char *)a, size);
+      file_put(f);
+    }
+    proc_size[cur] = (size + 3) / 4 * 4;
     
     frame = (int *)svc_frame();
     for (k = 0; k < FRAME_WORDS; k++)

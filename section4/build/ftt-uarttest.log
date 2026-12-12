@@ -1,7 +1,7 @@
 built /Users/andrew/dev/misc/fromthetransistor/section4/build/uarttest.elf (3283 bytes)
 run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/uarttest.elf
 flat /Users/andrew/dev/misc/fromthetransistor/section4/build/uarttest.bin (1412 bytes), load base 0x10054
-cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/uarttest.bin 0x10054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/uarttest.bin 0x10054
 loaded 1412 bytes at 0x00010054, entry 0x00010054
 sd card 262144 bytes
 hello from the uart

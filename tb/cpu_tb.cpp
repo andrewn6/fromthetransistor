@@ -398,9 +398,10 @@ int main(int argc, char** argv) {
   // --disk img (last two args): the ramdisk the kernel's fat.c reads,
   // until there's an sd card
   // --sd img: the same image behind the pretend sd card instead
+  // --sh "ls;exit": commands to type, one per shell prompt. "-" as the
+  // last one hands the prompt over to stdin
   const char* disk = 0;
   const char* sdimg = 0;
-  // --sh "ls;exit": commands to type, one per shell prompt
   std::string script;
   while (argc >= 5 && (strcmp(argv[argc - 2], "--disk") == 0 || strcmp(argv[argc - 2], "--sd") == 0 ||
                        strcmp(argv[argc - 2], "--sh") == 0)) {
@@ -513,7 +514,7 @@ int main(int argc, char** argv) {
   bool rd_byte = false;
 
   uint64_t cycles = 0;
-  while (!top->halted && cycles < 80000000) {
+  while (!top->halted && (script == "-" || cycles < 120000000)) {
     top->uart_rx = rxd.level(cycles);
     top->sd_miso = card.miso;
     phy.step(top);
@@ -562,7 +563,12 @@ int main(int argc, char** argv) {
     txd.step(top->uart_tx);
     if (txd.prompt) {
       txd.prompt = false;
-      if (!script.empty()) {
+      if (script == "-") {
+        // the sim pauses here until you hit enter. ctrl-d exits
+        char buf[64];
+        const char* cmd = fgets(buf, sizeof(buf), stdin) ? buf : "exit\n";
+        rxd.load(cmd, cycles + 200000);
+      } else if (!script.empty()) {
         size_t end = script.find(';');
         std::string cmd = script.substr(0, end) + "\n";
         script = end == std::string::npos ? "" : script.substr(end + 1);

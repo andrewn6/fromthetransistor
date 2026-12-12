@@ -1,7 +1,7 @@
 built /Users/andrew/dev/misc/fromthetransistor/section4/build/sdtest.elf (7640 bytes)
 run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/sdtest.elf
 flat /Users/andrew/dev/misc/fromthetransistor/section4/build/sdtest.bin (4404 bytes), load base 0x10054
-cpu: ../section3/obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/sdtest.bin 0x10054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/sdtest.bin 0x10054
 loaded 4404 bytes at 0x00010054, entry 0x00010054
 sd card 262144 bytes
 ok   init: card ready

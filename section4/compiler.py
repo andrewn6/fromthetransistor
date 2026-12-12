@@ -249,7 +249,10 @@ def preprocess(src: str, path: str = ".") -> str:
             name = parts[1]
             if "(" in name:
                 raise SyntaxError(f"preprocess: function-like macros not supported: {s!r}")
-            DEFINES[name] = parts[2] if len(parts) > 2 else ""
+            val = parts[2] if len(parts) > 2 else " "
+            if "//" in val:
+                val = val[:val.index("//")].rstrip()
+            DEFINES[name] = val
         elif s.startswith("#"):
             raise SyntaxError(f"preprocess: unsupported directive: {s!r}")
         else:

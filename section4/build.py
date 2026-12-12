@@ -331,7 +331,7 @@ def build(cfile, elffile, user=False, progs=()):
     with open(binfile, "wb") as f:
         f.write(flat)
     print(f"flat {binfile} ({len(flat)} bytes), load base {ld.sections[0].addr:#x}")
-    print(f"cpu: ../section3/obj_dir_cpu/cpu_sim {binfile} {ld.sections[0].addr:#x}")
+    print(f"cpu: ../obj_dir_cpu/cpu_sim {binfile} {ld.sections[0].addr:#x}")
 
 if __name__ == "__main__":
     args = sys.argv[1:]

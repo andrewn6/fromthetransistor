@@ -224,6 +224,15 @@ int file_open(int create) {
     return fat_file(empty);
 }
 
+int fat_prog() {
+  int f;
+  f = file_open(0);
+  if (f >= 0 && fat_name[8] != ' ') {
+    file_put(f);
+    return -1;
+  }
+  return f;
+}
 // one fat byte into every copy of that 
 void fat_put(int off, int v) {
     int i;
@@ -352,6 +361,10 @@ int fat_unlink() {
     if (e[0] == 0)
       return -1;
     if (e[0] !=  0xE5 && (e[11] & 0x18) == 0 && name_match(e)) {
+      for (c = 0; c < NFILE; c++) {
+        if (file_ref[c] > 0 && file_type[c] == F_FAT && file_dir[c] == i)
+            return -1;
+      }
       c = rd16(e + 26);
       fat_free(c);
       e = fat_dirent(i);
