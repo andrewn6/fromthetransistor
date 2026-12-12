@@ -149,7 +149,7 @@ cmd_all() {
     failed=0
     step verilog verilog
     step sim sim
-    for t in compilertest cputest shifttest sptest uarttest vatest lrtest \
+    for t in compilertest cputest shifttest sptest uarttest fifotest vatest lrtest \
              aborttest pagetest svctest timertest usertest sdtest; do
         step "$t" test "$t"
     done

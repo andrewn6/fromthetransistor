@@ -99,7 +99,14 @@ module soc #(
     wire [7:0] rx_byte;
     wire rx_pulse;
     wire tx_ready;
-    reg rx_valid;
+
+    // rx fifo: 64 bytes. the pointers have one extra bit, so full
+    // (same slot, one lap apart) looks different from empty
+    reg [7:0] rx_fifo [0:63];
+    reg [6:0] rx_wr;
+    reg [6:0] rx_rd;
+    wire rx_valid = (rx_wr != rx_rd);
+    wire rx_full = (rx_wr[5:0] == rx_rd[5:0]) && (rx_wr[6] != rx_rd[6]);
 
     uart u (
         .clk(clk),
@@ -113,12 +120,21 @@ module soc #(
         .tx_ready(tx_ready)
     );
 
-    wire data_read = uart_sel && !cpu_we && uart_reg == 4'h0;
+    // mem_req: only a real load pops, not an address left on the bus
+    wire data_read = uart_sel && mem_req && !cpu_we && uart_reg == 4'h0;
+
+    always @(posedge clk)
+      if (rx_pulse && !rx_full) rx_fifo[rx_wr[5:0]] <= rx_byte;
+
     always @(posedge clk or posedge reset) begin 
-        if (reset) rx_valid <= 1'b0;
-        else if (rx_pulse) rx_valid <= 1'b1;
-        else if (data_read) rx_valid <= 1'b0;
-    end 
+      if (reset) begin 
+        rx_wr <= 7'd0;
+        rx_rd <= 7'd0;
+      end else begin
+        if (rx_pulse && !rx_full) rx_wr <= rx_wr + 7'd1;
+        if (data_read && rx_valid) rx_rd <= rx_rd + 7'd1;
+      end 
+    end
 
     localparam ETH_BASE = 32'h40002000;
     wire eth_sel = (cpu_addr >= ETH_BASE) && (cpu_addr < 32'h40005000);
@@ -203,7 +219,7 @@ module soc #(
     always @(*) begin
         if (uart_sel) begin 
             case (uart_reg)
-            4'h0: cpu_rdata = {24'b0, rx_byte};
+            4'h0: cpu_rdata = {24'b0, rx_fifo[rx_rd[5:0]]};
             4'h4: cpu_rdata = {30'b0, rx_valid, tx_ready};
             default: cpu_rdata = 32'd0;
             endcase 

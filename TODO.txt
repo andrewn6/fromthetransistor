@@ -6,9 +6,9 @@
 **4. compiler**: done (compiler, linker, libc + malloc, ethernet, bootloader)
 - The compiler is written in Python, not Haskell as the outline says.
 - The bootloader downloads over a raw ethertype (0xB007), not UDP. Fine unless you want to match the outline.
-- [ ] preprocessor: #define values keep a trailing // comment (strip it). worse than cosmetic: `#define X 5 // hi` then `return X; }` expands to `return 5 // hi; }`, so the comment eats the rest of the line
-- [ ] build.py prints the sim as ../section3/obj_dir_cpu/cpu_sim, it lives at the repo root now
-- [ ] cpu_tb.cpp build comment lists only soc.v, arm7_cpu.v, uart.v; it's missing section5/mmu.v, section5/timer.v and section4/ethernet.v
+- [x] preprocessor: #define values keep a trailing // comment (strip it). worse than cosmetic: `#define X 5 // hi` then `return X; }` expands to `return 5 // hi; }`, so the comment eats the rest of the line
+- [x] build.py prints the sim as ../section3/obj_dir_cpu/cpu_sim, it lives at the repo root now
+- [x] cpu_tb.cpp build comment lists only soc.v, arm7_cpu.v, uart.v; it's missing section5/mmu.v, section5/timer.v and section4/ethernet.v (fixed when the testbenches moved to tb/)
 - [ ] blink_led_tb runs 100k cycles but DIVISOR is 25M, so the led never toggles in sim (works with -GDIVISOR=1000); its build also needs --trace
 - [ ] libc is gcc-dialect (casts, unsigned long long, #ifndef) and our compiler can't build it; nothing uses it. decide: gcc/qemu only, or port to our dialect
 - [ ] bootrom.asm assembles but isn't wired into soc.v (the sim plants its own trampoline at 0x10000)
@@ -22,7 +22,7 @@
   - [x] batch 9: data/prefetch abort (cpu trap, far/fsr regs, runtime vectors, ABORT OK)
   - [-] batch 10: notes and regression (skipped)
   - [x] bootloader: identity-map sram, enable paging before the jump
-  - [ ] update `MMU_PLAN.txt` (0x40006000, build cmd). it still suggests the ctrl window at 0x40003000, the real one is 0x40006000
+  - [x] update `MMU_PLAN.txt` (0x40006000, build cmd). it still suggests the ctrl window at 0x40003000, the real one is 0x40006000
   - [ ] later: two-level table, asids
 - [x] cpu prereqs for the os (one batch at a time)
   - [x] batch A: svc trap (svc 0x123456 still halts, others trap to 0x10008, syscall() helper, SVC OK)
@@ -42,7 +42,7 @@
     - [x] fix typos before the first build:
       - console.c: `p++` missing `;` (line 63), `#include "uart.h"` won't resolve from section5/kernel/, `%%` case missing
       - trap.c: `is_Data` should be `is_data`, `get_spsr` needs `()`
-      - [ ] still open: console.c has no `%%` case
+      - [x] console.c has no `%%` case
     - [x] user.c: first user program, only talks through syscalls
     - [x] kernel.c: main, includes the above once, installs traps, drops to user
     - [x] build: cd section4 && uv run build.py ../section5/kernel/kernel.c kernel.elf && cd .. && ./obj_dir_cpu/cpu_sim section4/build/kernel.bin 0x10054
@@ -53,7 +53,8 @@
     - [x] exit/wait: zombie keeps its code until the parent waits, exit switches away at once; wait sleeps by rewinding to the svc
     - [x] test: user_main forks two children, waits for both, slot reuse, table full, bad pointer (FORK OK)
     - [x] user_ok: write/wait/exec check user pointers, the kernel no longer faults on them
-    - [ ] user.c: print_digit uses "123456789" (missing 0, digits print one high), "repead" typo
+    - [x] user.c: print_digit uses "123456789" (missing 0, digits print one high)
+    - [x] user.c: "repead" typo (line 86)
   - [x] execve: load a program into a fresh address space
     - [x] build.py --user links at 0x400000 with USER_START (main's return becomes exit), --prog name=file.bin bundles programs into the kernel's .progs table
     - [x] section5/user/ulib.h syscall wrappers, hello.c (exit 42)
@@ -89,20 +90,34 @@
   - [x] batch 2: fat.c disk_sector reads through a one-block cache, dirty flag, write-back (disk_sync)
   - [x] batch 3: sd_init() at the top of fat_mount, kernel mounts fat from the card (--disk ramdisk stays as the no-card fallback)
   - note: the sim's sd clock is HALF=2 by default (scripts/ftt sim); at the real HALF=63 a block is ~0.5M cycles and fattest times out
+  - [ ] hardening: stricter sim card (random NCR/token delays, ~100 acmd41 tries, long write busy, a no-card run expecting "sd: no card")
+  - [ ] hardening: timeouts in sd.v for the read token and write busy waits, so a bad card ends in S_ERROR instead of hanging
+  - [x] quartus synth of soc.v with sd.v: 0 errors, no sd.v warnings, sd is 266 luts / 143 regs (tools/de10/de10.sh synth "Cyclone V" 5CSEBA6U23I7)
+  - [ ] board smoke test: sd.v + uart only, read block 0, print 55 AA, watch the spi pins with signaltap
 - [x] fat
 - [ ] init, shell, download, cat, ls, rm
   - [x] batch 1: exec(name, arg): kernel copies one arg string to the top of the user stack, main(char *arg) gets it
-  - [ ] batch 2: cat.c (open arg, read, write to stdout)
-  - [ ] batch 3: SYS_LIST syscall (root dir entry i -> name, size) + ls.c
-  - [ ] batch 4: SYS_UNLINK (free the cluster chain, mark the entry 0xE5) + rm.c
-  - [ ] batch 5: sh.c: prompt, read a line, split name/arg, fork + exec + wait
-  - [ ] batch 6: init: user_main runs the tests, then execs sh
-  - [ ] later: download (a program over uart/ethernet into a fat file, exec from fat)
+  - [x] batch 2: cat.c (open arg, read, write to stdout)
+  - [x] batch 2b: room to grow. kernel.bin was ~63k of its 64k (programs started at 0x20000)
+    - sim sram 1MB -> 2MB, program slots move to 0x110000, the kernel gets 0x10000-0x50000 (256k)
+    - sim types like a person (~100k cycles between keys), the console test stops losing the first byte at most start cycles
+    - sim cycle cap 40M -> 80M (the kernel run is ~36M)
+    - fix the echo/cat tests in user.c (each fork needs its own wait + status check)
+  - [x] batch 3: SYS_LIST syscall (root dir entry i -> name, size) + ls.c
+  - [x] batch 4: SYS_UNLINK (free the cluster chain, mark the entry 0xE5) + rm.c
+    - [x] test: run rm from user_main, check the file is gone and a missing name fails
+  - [x] batch 5: sh.c: prompt, read a line, split name/arg, fork + exec + wait
+  - [x] batch 6: init: user_main runs the tests, then execs sh
+  - [x] scripts/ftt run: type into the shell from your own terminal
+  - [x] rm refuses a file that's still open
+  - [x] batch 7: exec from fat: programs are files with no extension, echo/cat/ls/rm live on the card
+  - [x] batch 8a: 64-byte uart rx fifo in soc.v, bytes no longer get lost while the cpu is busy (FIFO OK)
+  - [ ] batch 8b: download: recv.c writes a program from the uart into a fat file, raw console read, the sim plays the sender
 - [x] scripts/ftt: build/run from the repo root (sim, disk, kernel, test, verilog, all)
 
 **fpga** (found 2026-12-09, synth for 5CSEBA6U23I7 passes, 0 errors, ~11.9k of 41.9k alms)
 - [ ] ethernet tx_buf (1536 x 8) synthesizes to flip-flops (~12.3k regs), make it block ram like rx_buf
-- [ ] soc.v has no ram of its own (sim memory lives in cpu_tb.cpp), add on-chip ram before running on the board
+- [ ] soc.v has no ram of its own (sim memory lives in tb/cpu_tb.cpp), add on-chip ram before running on the board
 - [ ] full compile for timing at 50mhz, then pins and flash once the board is connected
 
 **6. browser**

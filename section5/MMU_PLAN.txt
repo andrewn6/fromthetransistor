@@ -44,8 +44,9 @@ all green:
 
 build commands (repo root):
 - soc sim: rm -rf obj_dir_cpu && verilator --cc section3/soc.v
-  section3/arm7_cpu.v section2/uart.v section4/ethernet.v --exe
-  tb/cpu_tb.cpp --top-module soc -Mdir obj_dir_cpu -o cpu_sim
+  section3/arm7_cpu.v section2/uart.v section4/ethernet.v
+  section5/mmu.v section5/timer.v section5/sd.v --exe
+  tb/cpu_tb.cpp --top-module soc -GSD_HALF=2 -Mdir obj_dir_cpu -o cpu_sim
   then make -C obj_dir_cpu -f Vsoc.mk -j4
 - NOTE: obj_dir_cpu lives at REPO ROOT, not section3/
 - C programs: cd section4 && uv run build.py file.c file.elf
@@ -93,7 +94,7 @@ batches (send code one at a time in chat when user says "batch N"):
 4. faults + ctrl - invalid pte / not-writable store / user violation
    -> fault output. mmio ctrl regs (enable, ttbr write flushes tlb).
 5. soc.v rewiring - cpu -> mmu -> decoder, mmio bypass in front of
-   translation, ctrl window (suggest 0x40003000).
+   translation, ctrl window (0x40006000).
 6. address-space switch - kernel writes ttbr (auto-flush), that is
    the whole context switch. document in notes.
 7. mmu_tb.cpp - no cpu: fake sram with a page table, drive vas,
