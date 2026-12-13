@@ -112,7 +112,7 @@
   - [x] rm refuses a file that's still open
   - [x] batch 7: exec from fat: programs are files with no extension, echo/cat/ls/rm live on the card
   - [x] batch 8a: 64-byte uart rx fifo in soc.v, bytes no longer get lost while the cpu is busy (FIFO OK)
-  - [ ] batch 8b: download: recv.c writes a program from the uart into a fat file, raw console read, the sim plays the sender
+  - [x] batch 8b: download: recv.c writes a program from the uart into a fat file, raw console read, the sim plays the sender
 - [x] scripts/ftt: build/run from the repo root (sim, disk, kernel, test, verilog, all)
 
 **fpga** (found 2026-12-09, synth for 5CSEBA6U23I7 passes, 0 errors, ~11.9k of 41.9k alms)

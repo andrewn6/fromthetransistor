@@ -46,6 +46,15 @@ int sys_read(int fd, char *buf, int len) {
         return proc_switch();
     }
 
+    if (file_type[f] == F_RAW) {
+      n = 0;
+      while (n < len && (*stat & RX_VALID) != 0) {
+        buf[n] = ugetc();
+        n++;
+      }
+      return n;
+    }
+
     n = 0;
     while (n < len) {
         c = ugetc();
@@ -64,6 +73,8 @@ int sys_open(int name, int flags) {
         return -1;
     if (name_eq("console"))
         f = file_alloc(F_CONSOLE);
+    else if (name_eq("raw"))
+      f = file_alloc(F_RAW);
     else
         f = file_open(flags & O_CREATE);
     if (f < 0)

@@ -1,6 +1,7 @@
 #define NFD 8 
 #define NFILE 16 
 #define F_CONSOLE 1
+#define F_RAW 3
 
 #define F_FAT 2
 #define DISK_BASE 0x000C0000

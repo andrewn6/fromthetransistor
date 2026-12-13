@@ -158,6 +158,7 @@ struct TxDecoder {
   uint8_t byte = 0;
   uint8_t last = 0;
   bool prompt = false;   // set when "$ " goes by
+  int got = -1;          // last byte off the wire, -1 once handled
 
   void step(int line) {
     if (!busy) {
@@ -176,8 +177,11 @@ struct TxDecoder {
       count = BAUD_DIV;
     } else {
       if (line) {
-        putchar(byte);
-        fflush(stdout);
+        got = byte;
+        if (byte != 5 && byte != 6) {   // recv's control bytes, not text
+          putchar(byte);
+          fflush(stdout);
+        }
         if (last == '$' && byte == ' ') prompt = true;
         last = byte;
       }
@@ -204,10 +208,51 @@ struct RxDriver {
     }
   }
 
+  // binary data, back to back with no typing gaps
+  void load_raw(const uint8_t* p, size_t n, uint64_t at) {
+    start = at;
+    bits.clear();
+    for (size_t k = 0; k < n; k++) {
+      bits.push_back(0);
+      for (int i = 0; i < 8; i++) bits.push_back((p[k] >> i) & 1);
+      bits.push_back(1);
+    }
+  }
+
   int level(uint64_t cyc) {
     if (cyc < start) return 1;
     uint64_t i = (cyc - start) / BAUD_DIV;
     return i < bits.size() ? bits[i] : 1;
+  }
+};
+
+// the other end of recv.c: 0x05 asks for the header (size and byte sum),
+// 0x06 for the next chunk. with no file it answers size 0, so recv
+// doesn't hang
+struct FileSender {
+  std::vector<uint8_t> data;
+  size_t pos = 0;
+  bool active = false;
+
+  void got(int b, RxDriver& rxd, uint64_t cyc) {
+    if (b == 5) {
+      uint32_t size = data.size(), sum = 0;
+      for (uint8_t x : data) sum += x;
+      uint8_t h[8];
+      for (int i = 0; i < 4; i++) {
+        h[i] = size >> (8 * i);
+        h[4 + i] = sum >> (8 * i);
+      }
+      pos = 0;
+      active = size > 0;
+      rxd.load_raw(h, 8, cyc);
+    } else if (b == 6 && active) {
+      size_t n = data.size() - pos;
+      if (n > 64) n = 64;
+      rxd.load_raw(data.data() + pos, n, cyc);
+      pos += n;
+      if (pos == data.size()) active = false;
+    }
   }
 };
 
@@ -400,13 +445,16 @@ int main(int argc, char** argv) {
   // --sd img: the same image behind the pretend sd card instead
   // --sh "ls;exit": commands to type, one per shell prompt. "-" as the
   // last one hands the prompt over to stdin
+  // --send file: what recv downloads
   const char* disk = 0;
   const char* sdimg = 0;
+  const char* sendfile = 0;
   std::string script;
   while (argc >= 5 && (strcmp(argv[argc - 2], "--disk") == 0 || strcmp(argv[argc - 2], "--sd") == 0 ||
-                       strcmp(argv[argc - 2], "--sh") == 0)) {
+                       strcmp(argv[argc - 2], "--sh") == 0 || strcmp(argv[argc - 2], "--send") == 0)) {
     if (strcmp(argv[argc - 2], "--disk") == 0) disk = argv[argc - 1];
     else if (strcmp(argv[argc - 2], "--sh") == 0) script = argv[argc - 1];
+    else if (strcmp(argv[argc - 2], "--send") == 0) sendfile = argv[argc - 1];
     else sdimg = argv[argc - 1];
     argc -= 2;
   }
@@ -414,7 +462,7 @@ int main(int argc, char** argv) {
   bool uart_mode = (argc == 5 || argc == 6) && strcmp(argv[3], "--uart") == 0;
   bool eth_mode = argc == 5 && strcmp(argv[3], "--eth") == 0;
   if (argc != 3 && !uart_mode && !eth_mode) {
-    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject] [--disk img] [--sd img] [--sh cmds]\n");
+    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject] [--disk img] [--sd img] [--sh cmds] [--send file]\n");
     return 1;
   }
 
@@ -444,6 +492,16 @@ int main(int argc, char** argv) {
     while ((k = fread(buf, 1, sizeof(buf), d)) > 0) card.img.insert(card.img.end(), buf, buf + k);
     fclose(d);
     printf("sd card %zu bytes\n", card.img.size());
+  }
+
+  FileSender sender;
+  if (sendfile) {
+    FILE* d = fopen(sendfile, "rb");
+    if (!d) { printf("FATAL: cannot open %s\n", sendfile); return 1; }
+    int c;
+    while ((c = fgetc(d)) != EOF) sender.data.push_back(c);
+    fclose(d);
+    printf("send file %zu bytes\n", sender.data.size());
   }
 
   // trampoline at the reset vector: b entry
@@ -514,7 +572,7 @@ int main(int argc, char** argv) {
   bool rd_byte = false;
 
   uint64_t cycles = 0;
-  while (!top->halted && (script == "-" || cycles < 120000000)) {
+  while (!top->halted && (script == "-" || cycles < 200000000)) {
     top->uart_rx = rxd.level(cycles);
     top->sd_miso = card.miso;
     phy.step(top);
@@ -561,6 +619,10 @@ int main(int argc, char** argv) {
     rd_addr = wa;
     rd_byte = wb;
     txd.step(top->uart_tx);
+    if (txd.got >= 0) {
+      sender.got(txd.got, rxd, cycles);
+      txd.got = -1;
+    }
     if (txd.prompt) {
       txd.prompt = false;
       if (script == "-") {
