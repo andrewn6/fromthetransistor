@@ -10,6 +10,7 @@ module soc #(
   parameter SD_HALF = 63 // sd clock half period, the sim passes a small one 
 ) ( input wire clk,
     input wire reset,
+    input wire boot_rom,
     input wire [31:0] mem_rdata,
     output wire [31:0] mem_addr,
     output wire [31:0] mem_wdata,
@@ -59,6 +60,7 @@ module soc #(
     arm7_cpu cpu (
         .clk(clk),
         .reset(reset),
+        .reset_pc(boot_rom ? 32'h00000000 : 32'h00010000),
         .sram_data_in(va_rdata),
         .sram_addr(va),
         .sram_data_out(va_wdata),
@@ -148,6 +150,9 @@ module soc #(
         if (reset) read_pending <= 1'b0;
         else read_pending <= slow_read && !read_pending;
     assign mem_wait = slow_read && !read_pending;
+    wire rom_sel = (cpu_addr[31:8] == 24'd0);
+    wire [31:0] rom_rdata;
+    bootrom rom0 (.clk(clk), .addr(cpu_addr[7:2]), .data(rom_rdata));
     wire [31:0] eth_rdata;
 
     ethernet eth (
@@ -234,6 +239,8 @@ module soc #(
           4'h8: cpu_rdata = sd_block;
           default: cpu_rdata = {27'b0, sd_state};
           endcase
+        end else if (rom_sel) begin 
+          cpu_rdata = rom_rdata;
         end else begin
             cpu_rdata = mem_rdata;
         end

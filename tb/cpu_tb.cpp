@@ -13,7 +13,7 @@
 //   0x40001000         uart, decoded inside soc.v (never reaches here)
 //
 // build (from the repo root, or just scripts/ftt sim):
-//   verilator --cc section3/soc.v section3/arm7_cpu.v section2/uart.v section4/ethernet.v \
+//   verilator --cc section3/soc.v section3/arm7_cpu.v section3/bootrom.v section2/uart.v section4/ethernet.v \
 //     section5/mmu.v section5/timer.v section5/sd.v --exe tb/cpu_tb.cpp \
 //     --top-module soc -GSD_HALF=2 -Mdir obj_dir_cpu -o cpu_sim
 //   make -C obj_dir_cpu -f Vsoc.mk
@@ -459,10 +459,14 @@ int main(int argc, char** argv) {
     argc -= 2;
   }
 
+  // --rom (last arg): boot from the rom and send the image over the uart
+  bool rom = argc == 4 && strcmp(argv[3], "--rom") == 0;
+  if (rom) argc--;
+
   bool uart_mode = (argc == 5 || argc == 6) && strcmp(argv[3], "--uart") == 0;
   bool eth_mode = argc == 5 && strcmp(argv[3], "--eth") == 0;
   if (argc != 3 && !uart_mode && !eth_mode) {
-    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject] [--disk img] [--sd img] [--sh cmds] [--send file]\n");
+    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject | --rom] [--disk img] [--sd img] [--sh cmds] [--send file]\n");
     return 1;
   }
 
@@ -515,6 +519,16 @@ int main(int argc, char** argv) {
     snprintf(line, sizeof(line), "%s\n", argv[4]);
     rxd.load(line, argc == 6 ? strtoull(argv[5], 0, 10) : 200000);
   }
+  if (rom) {
+    // take the image back out of sram, the bootrom has to put it there
+    uint8_t* p = mem_ptr(entry, 4, "image");
+    std::vector<uint8_t> boot;
+    for (int i = 0; i < 3; i++) boot.push_back((n >> (8 * i)) & 0xFF);
+    boot.insert(boot.end(), p, p + n);
+    memset(sram, 0, sizeof(sram));
+    rxd.load_raw(boot.data(), boot.size(), 1000);
+    printf("bootrom: sending %zu bytes over the uart\n", n);
+  }
   TxDecoder txd;
   PhyLoopback phy;
   BootHost host;
@@ -555,6 +569,7 @@ int main(int argc, char** argv) {
   Vsoc* top = new Vsoc;
   top->clk = 0;
   top->reset = 1;
+  top->boot_rom = rom;
   top->uart_rx = 1;
   top->mii_tx_clk = 0; top->mii_rx_clk = 0;
   top->mii_rxd = 0;    top->mii_rx_dv = 0;
@@ -594,7 +609,7 @@ int main(int argc, char** argv) {
                   || (rd_addr >= 0x40007000 && rd_addr < 0x40007010)
                   || (rd_addr >= 0x40008000 && rd_addr < 0x40008010);
 
-    if (is_mmio) {
+    if (is_mmio || (rom && rd_addr < 0x100)) {   // the rom answers inside soc.v
       top->mem_rdata = 0;
     } else if (rd_byte) {
       top->mem_rdata = *mem_ptr(rd_addr, 1, "read");

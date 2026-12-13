@@ -11,7 +11,7 @@
 - [x] cpu_tb.cpp build comment lists only soc.v, arm7_cpu.v, uart.v; it's missing section5/mmu.v, section5/timer.v and section4/ethernet.v (fixed when the testbenches moved to tb/)
 - [ ] blink_led_tb runs 100k cycles but DIVISOR is 25M, so the led never toggles in sim (works with -GDIVISOR=1000); its build also needs --trace
 - [ ] libc is gcc-dialect (casts, unsigned long long, #ifndef) and our compiler can't build it; nothing uses it. decide: gcc/qemu only, or port to our dialect
-- [ ] bootrom.asm assembles but isn't wired into soc.v (the sim plants its own trampoline at 0x10000)
+- [x] bootrom.asm wired into soc.v: a 64-word rom at 0, the boot_rom pin picks rom or sram at reset. loads programs at 0x10054 over the uart (scripts/ftt rom)
 
 **5. operating system** (you are here)
 - [x] mmu

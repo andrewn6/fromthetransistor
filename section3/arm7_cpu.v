@@ -26,6 +26,7 @@
 module arm7_cpu (
   input  wire        clk,
   input  wire        reset,
+  input wire [31:0] reset_pc,
   input wire [31:0] sram_data_in,
   output reg  [31:0] sram_addr,
   output reg [31:0] sram_data_out,
@@ -346,7 +347,7 @@ module arm7_cpu (
   
   always @(posedge clk) begin
     if (reset) begin
-      pc <= 32'h00010000;
+      pc <= reset_pc;
       instr <= 32'd0;
       phase <= PHASE_FETCH;
       flags <= 4'd0;

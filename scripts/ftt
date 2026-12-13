@@ -7,6 +7,7 @@
 #                                   (cycle: when the uart input starts, default 8000000)
 #   scripts/ftt run [file]          boot the os and type into its shell (exit or ctrl-d to stop)
 #                                   (file: what recv downloads)
+#   scripts/ftt rom                 boot from the rom: cputest is sent over the uart
 #   scripts/ftt test name [text]    build and run a cpu test, e.g. sdtest, timertest
 #                                   (text: what to send on the uart, default x)
 #   scripts/ftt verilog             build and run the module testbenches (blink, uart, ethernet, mmu)
@@ -18,7 +19,7 @@ SIM="$ROOT/obj_dir_cpu/cpu_sim"
 BUILD="$ROOT/section4/build"
 
 usage() {
-    sed -n '2,13p' "$0"
+    sed -n '2,14p' "$0"
     exit 1
 }
 
@@ -34,7 +35,8 @@ cmd_sim() {
         half=()
     fi
     cd "$ROOT"
-    verilator --cc section3/soc.v section3/arm7_cpu.v section2/uart.v section4/ethernet.v \
+    uv run section3/mkrom.py
+    verilator --cc section3/soc.v section3/arm7_cpu.v section3/bootrom.v section2/uart.v section4/ethernet.v \
         section5/mmu.v section5/timer.v section5/sd.v --exe tb/cpu_tb.cpp \
         --top-module soc "${half[@]}" -Mdir obj_dir_cpu -o cpu_sim
     make -C obj_dir_cpu -f Vsoc.mk
@@ -83,6 +85,12 @@ cmd_run() {
     fi
     build_kernel
     "$SIM" "$BUILD/kernel.bin" 0x10054 --uart hello 8000000 --sd "$BUILD/sd.img" "${send[@]}" --sh "exit;-"
+}
+
+# boot from the rom: cputest arrives over the uart, then checks itself
+cmd_rom() {
+    build tests/cputest.c cputest.elf
+    "$SIM" "$BUILD/cputest.bin" 0x10054 --rom
 }
 
 cmd_test() {
@@ -159,6 +167,7 @@ cmd_all() {
              aborttest pagetest svctest timertest usertest sdtest; do
         step "$t" test "$t"
     done
+    step bootrom rom
     step kernel kernel
     if [ "$failed" -eq 0 ]; then
         echo "all passed"
@@ -173,6 +182,7 @@ case "$1" in
     disk)   shift; cmd_disk "$@" ;;
     kernel) shift; cmd_kernel "$@" ;;
     run)    shift; cmd_run "$@" ;;
+    rom)    shift; cmd_rom "$@" ;;
     test)   shift; cmd_test "$@" ;;
     verilog) shift; cmd_verilog "$@" ;;
     all)    shift; cmd_all "$@" ;;
