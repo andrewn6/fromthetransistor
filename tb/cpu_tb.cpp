@@ -51,12 +51,21 @@ static uint8_t* mem_ptr(uint32_t a, uint32_t n, const char* what) {
   exit(1);
 }
 
+// real ram is 32 bits wide: a word can't start in the middle of one
+static void check_aligned(uint32_t a, const char* what) {
+  if ((a & 3) == 0) return;
+  printf("FATAL: unaligned word %s at 0x%08x\n", what, a);
+  exit(1);
+}
+
 static uint32_t read32(uint32_t a) {
+  check_aligned(a, "read");
   uint8_t* p = mem_ptr(a, 4, "read");
   return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
 static void write32(uint32_t a, uint32_t v) {
+  check_aligned(a, "write");
   uint8_t* p = mem_ptr(a, 4, "write");
   p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24;
 }

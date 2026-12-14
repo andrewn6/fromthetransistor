@@ -117,7 +117,7 @@
 
 **fpga** (found 2026-12-09, synth for 5CSEBA6U23I7 passes, 0 errors, ~11.9k of 41.9k alms)
 - [ ] ethernet tx_buf (1536 x 8) synthesizes to flip-flops (~12.3k regs), make it block ram like rx_buf
-- [ ] soc.v has no ram of its own (sim memory lives in tb/cpu_tb.cpp), add on-chip ram before running on the board
+- [x] on-chip ram: board.v wraps soc.v with 128k at 0x10000 and a 16k stack (scripts/ftt board). small programs only, the os needs more
 - [ ] full compile for timing at 50mhz, then pins and flash once the board is connected
 
 **6. browser**
