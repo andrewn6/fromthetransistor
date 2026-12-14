@@ -1144,6 +1144,8 @@ class CodeGen:
         self.emit(".data")
         for g in self.globals:
             self.emit(f".global {g.name}")
+            if align_of(g.type) == 4:
+                self.emit(" .balign 4")
             self.label(g.name)
             if g.init is None:
                 # uninitialized global: reserve its size, zeroed

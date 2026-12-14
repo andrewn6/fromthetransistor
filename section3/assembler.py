@@ -111,7 +111,15 @@ class Asm:
         if d == ".text" or d == ".data":
             self.cur = d
         elif d in (".global", ".globl"):
-            pass                                  # linker concern, ignore here
+            pass                    
+         # linker concern, ignore here
+
+        elif d == ".balign":
+         while len(sec) % int(rest, 0):
+             sec.append(0)
+        elif d == ".zero":
+            sec += b"\x00" * int(rest, 0)
+    
         elif d == ".word":
             while len(sec) % 4:
                 sec.append(0)                     # keep words aligned
