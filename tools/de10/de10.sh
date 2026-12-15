@@ -19,6 +19,9 @@
 #   de10.sh compile <projdir>  compile a quartus project, then make an .svf
 #   de10.sh flash <file.svf>   load an .svf into the fpga (lost on power off)
 #   de10.sh blink              compile + flash the led blink smoke test
+#   de10.sh soc                full compile of board.v: pins, size and 50 mhz timing
+#   de10.sh paste              mac clipboard -> vm clipboard (lima has no clipboard sharing)
+#   de10.sh copy               vm clipboard -> mac clipboard
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -29,6 +32,7 @@ SHARED_MAC="$HOME/QuartusVM"
 SHARED_VM=/home/user/QuartusVM
 CACHE="$HOME/.cache/de10"
 FIRMWARE="$CACHE/blaster_6810.hex"
+SOC_FILES="section3/board.v section3/ram.v section3/soc.v section3/arm7_cpu.v section3/bootrom.v section5/mmu.v section5/timer.v section2/uart.v section4/ethernet.v section5/sd.v"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'de10: %s\n' "$*" >&2; exit 1; }
@@ -125,7 +129,7 @@ cmd_synth() {
         printf 'set_global_assignment -name FAMILY "%s"\n' "$family"
         printf 'set_global_assignment -name DEVICE %s\n' "$device"
         printf 'set_global_assignment -name TOP_LEVEL_ENTITY board\n'
-        for f in section3/board.v section3/ram.v section3/soc.v section3/arm7_cpu.v section3/bootrom.v section5/mmu.v section5/timer.v section2/uart.v section4/ethernet.v section5/sd.v; do
+        for f in $SOC_FILES; do
             printf 'set_global_assignment -name SYSTEMVERILOG_FILE %s/%s\n' "$repo" "$f"
         done
         printf 'set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files\n'
@@ -136,6 +140,25 @@ cmd_synth() {
         | grep -E '^(Error|Critical Warning)|was successful|unsuccessful' || true
     say ""
     cat "$dst/output_files/soc_synth.map.summary" 2>/dev/null || die "no summary, see $dst/output_files/soc_synth.map.rpt"
+}
+
+# the vm desktop is xfce on x11 :0 as user. needs xclip in the vm:
+#   limactl shell quartus -- sudo apt-get install -y xclip
+in_x() {
+    in_vm "export DISPLAY=:0 XAUTHORITY=/home/user/.Xauthority; $1"
+}
+
+# xclip keeps running to own the selection, so detach it or the shell hangs.
+# the text goes through the shared folder
+cmd_paste() {
+    pbpaste > "$SHARED_MAC/.clip"
+    in_x "setsid xclip -selection clipboard -i $SHARED_VM/.clip </dev/null >/dev/null 2>&1 &"
+    say "mac clipboard is in the vm, paste there with ctrl+v (ctrl+shift+v in a terminal)"
+}
+
+cmd_copy() {
+    in_x "xclip -selection clipboard -o" | pbcopy
+    say "vm clipboard is on the mac, paste with cmd+v"
 }
 
 cmd_compile() {
@@ -150,10 +173,27 @@ cmd_compile() {
     rsync -a --exclude db --exclude incremental_db --exclude output_files "$src/" "$dst/"
     single_thread "$dst/$name.qsf"
     say "compiling $name in the vm (slow: quartus runs under x86 emulation)..."
-    in_vm "cd $SHARED_VM/de10/$name && timeout 1800 $QBIN/quartus_sh --flow compile $name"
+    in_vm "cd $SHARED_VM/de10/$name && timeout 7200 $QBIN/quartus_sh --flow compile $name"
     # svf for openocd: 12 mhz tck, 3.3 v, program
     in_vm "cd $SHARED_VM/de10/$name/output_files && $QBIN/quartus_cpf -c -q 12.0MHz -g 3.3 -n p $name.sof $name.svf"
     say "built $dst/output_files/$name.svf"
+}
+
+# full compile of board.v with pins and timing
+cmd_soc() {
+    local repo; repo="$(cd "$HERE/../.." && pwd)"
+    local tmp="$CACHE/soc" out="$SHARED_MAC/de10/soc/output_files" f
+    rm -rf "$tmp" && mkdir -p "$tmp"
+    cp "$HERE"/soc/soc.* "$tmp/"
+    for f in $SOC_FILES; do
+        printf '\nset_global_assignment -name SYSTEMVERILOG_FILE %s/%s\n' "$repo" "$f" >> "$tmp/soc.qsf"
+    done
+    cmd_compile "$tmp"
+    say ""
+    cat "$out/soc.fit.summary"
+    say ""
+    say "timing: every slack below must be positive"
+    cat "$out/soc.sta.summary"
 }
 
 cmd_flash() {
@@ -179,5 +219,8 @@ case "${1:-}" in
     synth) cmd_synth "${2:-}" "${3:-}" ;;
     flash) cmd_flash "${2:-}" ;;
     blink) cmd_blink ;;
-    *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+    soc) cmd_soc ;;
+    paste) cmd_paste ;;
+    copy) cmd_copy ;;
+    *) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

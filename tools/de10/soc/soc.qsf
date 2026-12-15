@@ -1,0 +1,41 @@
+set_global_assignment -name FAMILY "Cyclone V"
+set_global_assignment -name DEVICE 5CSEBA6U23I7
+set_global_assignment -name TOP_LEVEL_ENTITY board
+set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files
+set_global_assignment -name SDC_FILE soc.sdc
+# quartus deadlocks under the vm's x86 emulation when it runs threaded
+set_global_assignment -name NUM_PARALLEL_PROCESSORS 1
+
+set_location_assignment PIN_V11 -to clk50
+set_location_assignment PIN_AH17 -to key0_n
+
+# header jp1, pins 1-6
+set_location_assignment PIN_V12 -to uart_rx
+set_location_assignment PIN_E8 -to uart_tx
+set_location_assignment PIN_W12 -to sd_cs
+set_location_assignment PIN_D11 -to sd_mosi
+set_location_assignment PIN_D8 -to sd_miso
+set_location_assignment PIN_AH13 -to sd_sclk
+
+set_location_assignment PIN_W15 -to led[0]
+set_location_assignment PIN_AA24 -to led[1]
+set_location_assignment PIN_V16 -to led[2]
+set_location_assignment PIN_V15 -to led[3]
+set_location_assignment PIN_AF26 -to led[4]
+set_location_assignment PIN_AE26 -to led[5]
+set_location_assignment PIN_Y16 -to led[6]
+set_location_assignment PIN_AA23 -to led[7]
+
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to clk50
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to key0_n
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to uart_rx
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to uart_tx
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to sd_cs
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to sd_mosi
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to sd_miso
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to sd_sclk
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to led[*]
+
+# read as idle when nothing is plugged in
+set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to uart_rx
+set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to sd_miso

@@ -87,6 +87,7 @@ struct SdCard {
   uint32_t wr_block = 0; int wr_n = 0;
   int miso = 1;
   int reads = 0, writes = 0;
+  std::string fault;                // init, read or write: get stuck there
 
   void reply(std::initializer_list<uint8_t> b) {
     q.push_back(0xFF);              // one byte of ncr before every response
@@ -103,12 +104,13 @@ struct SdCard {
     else if (c == 8) reply({r1, 0x00, 0x00, 0x01, (uint8_t)(arg & 0xFF)});
     else if (c == 55) { app = true; reply({r1}); }
     else if (c == 41 && was_app) {
-      if (++acmd41 >= 2) idle = false;      // takes a couple of tries, like a real card
+      if (fault != "init" && ++acmd41 >= 2) idle = false;      // takes a couple of tries, like a real card
       reply({(uint8_t)(idle ? 0x01 : 0x00)});
     }
     else if (c == 58) reply({r1, 0xC0, 0xFF, 0x80, 0x00});  // powered up, ccs = 1
     else if (c == 17 && !idle && (uint64_t)arg * 512 + 512 <= img.size()) {
       reply({0x00});
+      if (fault == "read") return;            // the data token never comes
       q.push_back(0xFF);
       q.push_back(0xFE);
       for (int i = 0; i < 512; i++) q.push_back(img[arg * 512 + i]);
@@ -134,7 +136,8 @@ struct SdCard {
         wr = 0;
         writes++;
         q.push_back(0x05);                  // data accepted
-        for (int i = 0; i < 4; i++) q.push_back(0x00);   // busy
+        int busy = fault == "write" ? 1000000 : 4;
+        for (int i = 0; i < busy; i++) q.push_back(0x00);   // busy
       }
       return;
     }
@@ -459,11 +462,14 @@ int main(int argc, char** argv) {
   const char* sdimg = 0;
   const char* sendfile = 0;
   std::string script;
+  std::string fault;
   while (argc >= 5 && (strcmp(argv[argc - 2], "--disk") == 0 || strcmp(argv[argc - 2], "--sd") == 0 ||
-                       strcmp(argv[argc - 2], "--sh") == 0 || strcmp(argv[argc - 2], "--send") == 0)) {
+                       strcmp(argv[argc - 2], "--sh") == 0 || strcmp(argv[argc - 2], "--send") == 0 ||
+                       strcmp(argv[argc - 2], "--sd-fault") == 0)) {
     if (strcmp(argv[argc - 2], "--disk") == 0) disk = argv[argc - 1];
     else if (strcmp(argv[argc - 2], "--sh") == 0) script = argv[argc - 1];
     else if (strcmp(argv[argc - 2], "--send") == 0) sendfile = argv[argc - 1];
+    else if (strcmp(argv[argc - 2], "--sd-fault") == 0) fault = argv[argc - 1];
     else sdimg = argv[argc - 1];
     argc -= 2;
   }
@@ -475,7 +481,7 @@ int main(int argc, char** argv) {
   bool uart_mode = (argc == 5 || argc == 6) && strcmp(argv[3], "--uart") == 0;
   bool eth_mode = argc == 5 && strcmp(argv[3], "--eth") == 0;
   if (argc != 3 && !uart_mode && !eth_mode) {
-    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject | --rom] [--disk img] [--sd img] [--sh cmds] [--send file]\n");
+    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject | --rom] [--disk img] [--sd img] [--sd-fault init|read|write] [--sh cmds] [--send file]\n");
     return 1;
   }
 
@@ -497,6 +503,7 @@ int main(int argc, char** argv) {
   }
 
   SdCard card;
+  card.fault = fault;
   if (sdimg) {
     FILE* d = fopen(sdimg, "rb");
     if (!d) { printf("FATAL: cannot open %s\n", sdimg); return 1; }

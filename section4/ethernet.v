@@ -149,14 +149,17 @@ module ethernet (
               mdio_frame <= data_in;
               mdio_go    <= 1;
             end
-            default: begin
-              if (addr >= TXBUF_BASE && addr < TXBUF_BASE + BUF_SIZE)
-                  tx_buf[addr - TXBUF_BASE] <= data_in[7:0];
-            end
+            default: ;
           endcase
       end
     end
   end
+
+  // the tx buffer write gets its own block with no reset: block ram
+  // has no reset, so sharing the block above forced it into flip-flops
+  always @(posedge clk)
+    if (wr_en && addr >= TXBUF_BASE && addr < TXBUF_BASE + BUF_SIZE)
+      tx_buf[addr[10:0]] <= data_in[7:0];
 
   // ---------- read path ----------
   // the rx buffer has a registered read port so it maps onto block ram.
@@ -201,6 +204,13 @@ module ethernet (
   reg [31:0] fcs_word;
   reg [1:0]  tx_fcs_idx;
 
+  // registered read port, like rx_buf. the byte comes a clock after its
+  // address, so on a byte's last nibble ask for the next one already
+  wire [10:0] tx_rd_idx = (tx_state == TX_DATA && tx_nibble) ? tx_byte_idx + 11'd1 : tx_byte_idx;
+  reg [7:0] txbuf_q;
+  always @(posedge mii_tx_clk)
+      txbuf_q <= tx_buf[tx_rd_idx];
+
   always @(posedge mii_tx_clk or posedge reset) begin
       if (reset) begin
           tx_state <= TX_IDLE;
@@ -223,6 +233,8 @@ module ethernet (
                   tx_busy <= 1;
                   tx_crc  <= 32'hFFFFFFFF;
                   tx_preamble_count <= 0;
+                  tx_ipg_count <= 0;
+                  tx_byte_idx <= 0;   // early, so byte 0 is read before TX_DATA
                   tx_nibble <= 0;
                   tx_state <= TX_PREAMBLE;
                 end
@@ -245,18 +257,16 @@ module ethernet (
             TX_SFD: begin
               mii_txd <= tx_nibble ? 4'hD : 4'h5;
               tx_nibble <= ~tx_nibble;
-              if (tx_nibble) begin
+              if (tx_nibble)
                   tx_state <= TX_DATA;
-                  tx_byte_idx <= 0;
-              end
             end
 
             // send each payload byte, low nibble first, feeding the crc
             TX_DATA: begin
               mii_tx_en <= 1;
-              mii_txd <= tx_nibble ? tx_buf[tx_byte_idx][7:4] : tx_buf[tx_byte_idx][3:0];
+              mii_txd <= tx_nibble ? txbuf_q[7:4] : txbuf_q[3:0];
               if (!tx_nibble)
-                  tx_crc <= crc_step(tx_crc, tx_buf[tx_byte_idx]);
+                  tx_crc <= crc_step(tx_crc, txbuf_q);
               tx_nibble <= ~tx_nibble;
               if (tx_nibble) begin
                   if (tx_byte_idx == tx_len - 1) begin

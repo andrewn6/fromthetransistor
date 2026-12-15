@@ -111,6 +111,7 @@ module sd #(
   reg [31:0] resp;
   reg ccs;
   reg waiting;
+  reg [15:0] spent; // bytes clocked since we were last idle
 
   assign ready = (state == S_IDLE) && !waiting;
   assign status = state;
@@ -147,6 +148,7 @@ module sd #(
         resp <= 32'd0;
         ccs <= 1'b0;
         waiting <= 1'b0;
+        spent <= 16'd0;
         go <= 1'b0;
         tx <= 8'hFF;
         sd_cs <= 1'b1;
@@ -156,8 +158,12 @@ module sd #(
       end else begin 
         go <= 1'b0;
         if (waiting) begin 
-            if (spi_done)
+            if (spi_done) begin
               waiting <= 1'b0;
+              spent <= spent + 16'd1;
+            end
+        end else if (spent == 16'hFFFF) begin
+          state <= S_ERROR; // ~1.3s at the real sd clock, the card is stuck
         end else begin 
           case (state)
           S_POWER: begin 
@@ -203,6 +209,7 @@ module sd #(
           end 
           
           S_IDLE: begin
+            spent <= 16'd0;
             if (rd)
               command(6'd17, card_addr, 8'hFF, 3'd0, S_RD_TOKEN);
             else if (wr)

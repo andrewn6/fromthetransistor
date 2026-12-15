@@ -23,38 +23,41 @@ int sd_init() {
   return sd_ok;
 }
 
-void sd_wait() {
+// wait for a status bit. the controller gives up on a stuck card, so we can too
+void sd_wait(int bit) {
   int *stat = (int *)SD_STAT;
-  while ((*stat & SD_READY) == 0) { }
+  int *state = (int *)SD_CMD;
+  while ((*stat & bit) == 0) {
+    if (*state == SD_ERROR)
+        panic("sd: card error");
+  }
 }
 
 void sd_read(int block, char *buf) {
-  int *stat = (int *)SD_STAT;
   int *data = (int *)SD_DATA;
   int *blk = (int *)SD_BLOCK;
   int *cmd = (int *)SD_CMD;
   int i;
-  sd_wait();
+  sd_wait(SD_READY);
   *blk = block;
   *cmd = 1;
   for (i = 0; i < 512; i++) {
-    while ((*stat & SD_AVAIL) == 0) { }
+    sd_wait(SD_AVAIL);
     buf[i] = *data;
   }
 }
 
 void sd_write(int block, char *buf) {
-  int *stat = (int *)SD_STAT;
   int *data = (int *)SD_DATA;
   int *blk = (int *)SD_BLOCK;
   int *cmd = (int *)SD_CMD;
   int i;
-  sd_wait();
+  sd_wait(SD_READY);
   *blk = block;
   *cmd = 2;
   for (i = 0; i < 512; i++) {
-    while ((*stat & SD_NEXT) == 0) { }
+    sd_wait(SD_NEXT);
     *data = buf[i];
   }
-  sd_wait();
+  sd_wait(SD_READY);
 }
