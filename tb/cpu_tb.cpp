@@ -87,10 +87,18 @@ struct SdCard {
   uint32_t wr_block = 0; int wr_n = 0;
   int miso = 1;
   int reads = 0, writes = 0;
-  std::string fault;                // init, read or write: get stuck there
+  std::string fault;                // init, read, write or none: get stuck there, or no card at all
+  uint32_t seed = 1;                // fixed, so a failing run fails the same way again
+
+  // 0..n-1, a small lcg is plenty for picking delays
+  int rnd(int n) {
+    seed = seed * 1103515245 + 12345;
+    return (seed >> 16) % n;
+  }
 
   void reply(std::initializer_list<uint8_t> b) {
-    q.push_back(0xFF);              // one byte of ncr before every response
+    int ncr = 1 + rnd(8);           // spi mode allows 1 to 8 bytes of ncr
+    for (int i = 0; i < ncr; i++) q.push_back(0xFF);
     for (uint8_t x : b) q.push_back(x);
   }
 
@@ -104,14 +112,14 @@ struct SdCard {
     else if (c == 8) reply({r1, 0x00, 0x00, 0x01, (uint8_t)(arg & 0xFF)});
     else if (c == 55) { app = true; reply({r1}); }
     else if (c == 41 && was_app) {
-      if (fault != "init" && ++acmd41 >= 2) idle = false;      // takes a couple of tries, like a real card
+      if (fault != "init" && ++acmd41 >= 100) idle = false;    // a slow card takes ~100 tries
       reply({(uint8_t)(idle ? 0x01 : 0x00)});
     }
     else if (c == 58) reply({r1, 0xC0, 0xFF, 0x80, 0x00});  // powered up, ccs = 1
     else if (c == 17 && !idle && (uint64_t)arg * 512 + 512 <= img.size()) {
       reply({0x00});
       if (fault == "read") return;            // the data token never comes
-      q.push_back(0xFF);
+      for (int i = rnd(100); i >= 0; i--) q.push_back(0xFF);   // the card looks for the block
       q.push_back(0xFE);
       for (int i = 0; i < 512; i++) q.push_back(img[arg * 512 + i]);
       q.push_back(0xFF); q.push_back(0xFF);   // crc
@@ -136,7 +144,7 @@ struct SdCard {
         wr = 0;
         writes++;
         q.push_back(0x05);                  // data accepted
-        int busy = fault == "write" ? 1000000 : 4;
+        int busy = fault == "write" ? 1000000 : 1 + rnd(500);
         for (int i = 0; i < busy; i++) q.push_back(0x00);   // busy
       }
       return;
@@ -147,6 +155,7 @@ struct SdCard {
   }
 
   void step(bool cs_n, bool sclk, bool mosi) {
+    if (fault == "none") { miso = 1; return; }   // no card: miso floats high (pull-up)
     if (cs_n) { last_sclk = sclk; nin = 0; return; }
     if (sclk && !last_sclk) {               // rising: sample mosi
       in = (in << 1) | mosi;
@@ -481,7 +490,7 @@ int main(int argc, char** argv) {
   bool uart_mode = (argc == 5 || argc == 6) && strcmp(argv[3], "--uart") == 0;
   bool eth_mode = argc == 5 && strcmp(argv[3], "--eth") == 0;
   if (argc != 3 && !uart_mode && !eth_mode) {
-    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject | --rom] [--disk img] [--sd img] [--sd-fault init|read|write] [--sh cmds] [--send file]\n");
+    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject | --rom] [--disk img] [--sd img] [--sd-fault init|read|write|none] [--sh cmds] [--send file]\n");
     return 1;
   }
 

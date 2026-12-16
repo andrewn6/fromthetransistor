@@ -90,8 +90,8 @@
   - [x] batch 2: fat.c disk_sector reads through a one-block cache, dirty flag, write-back (disk_sync)
   - [x] batch 3: sd_init() at the top of fat_mount, kernel mounts fat from the card (--disk ramdisk stays as the no-card fallback)
   - note: the sim's sd clock is HALF=2 by default (scripts/ftt sim); at the real HALF=63 a block is ~0.5M cycles and fattest times out
-  - [ ] hardening: stricter sim card (random NCR/token delays, ~100 acmd41 tries, long write busy, a no-card run expecting "sd: no card")
-  - [ ] hardening: timeouts in sd.v for the read token and write busy waits, so a bad card ends in S_ERROR instead of hanging
+  - [x] hardening: stricter sim card (random NCR/token delays, ~100 acmd41 tries, long write busy, a no-card run expecting "sd: no card")
+  - [x] hardening: timeouts in sd.v for the read token and write busy waits, so a bad card ends in S_ERROR instead of hanging
   - [x] quartus synth of soc.v with sd.v: 0 errors, no sd.v warnings, sd is 266 luts / 143 regs (tools/de10/de10.sh synth "Cyclone V" 5CSEBA6U23I7)
   - [ ] board smoke test: sd.v + uart only, read block 0, print 55 AA, watch the spi pins with signaltap
 - [x] fat
@@ -116,7 +116,7 @@
 - [x] scripts/ftt: build/run from the repo root (sim, disk, kernel, test, verilog, all)
 
 **fpga** (found 2026-12-09, synth for 5CSEBA6U23I7 passes, 0 errors, ~11.9k of 41.9k alms)
-- [ ] ethernet tx_buf (1536 x 8) synthesizes to flip-flops (~12.3k regs), make it block ram like rx_buf
+- [x] ethernet tx_buf (1536 x 8) synthesizes to flip-flops (~12.3k regs), make it block ram like rx_buf
 - [x] on-chip ram: board.v wraps soc.v with 128k at 0x10000 and a 16k stack (scripts/ftt board). small programs only, the os needs more
 - [ ] full compile for timing at 50mhz, then pins and flash once the board is connected
 

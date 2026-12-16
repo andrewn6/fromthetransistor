@@ -11,7 +11,7 @@
 #   scripts/ftt board               build the fpga top (board.v, with its own ram) and boot uarttest on it
 #   scripts/ftt test name [text]    build and run a cpu test, e.g. sdtest, timertest
 #                                   (text: what to send on the uart, default x)
-#   scripts/ftt sdbad               a card that gets stuck in init, read and write
+#   scripts/ftt sdbad               a card that gets stuck in init, read and write, or isn't there
 #   scripts/ftt verilog             build and run the module testbenches (blink, uart, ethernet, mmu)
 #   scripts/ftt all                 verilog, every cpu test, then the kernel, with a summary
 set -e
@@ -111,12 +111,15 @@ cmd_board() {
 cmd_sdbad() {
     local f
     local out
+    local want
     build ../section5/tests/sdbad.c sdbad.elf
     [ -f "$BUILD/fs.img" ] || cmd_disk
-    for f in init read write; do
+    for f in init read write none; do
         out="$("$SIM" "$BUILD/sdbad.bin" 0x10054 --uart x --sd "$BUILD/fs.img" --sd-fault "$f" || true)"
+        want="$f"
+        [ "$f" = none ] && want=init        # no card fails the same way as a stuck init
         case "$out" in
-            *"$f gave up"*) echo "ok    $f" ;;
+            *"$want gave up"*) echo "ok    $f" ;;
             *) echo "FAIL  $f"; echo "$out" ;;
         esac
     done
