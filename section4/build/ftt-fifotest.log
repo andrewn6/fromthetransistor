@@ -1,0 +1,12 @@
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/fifotest.elf (4240 bytes)
+run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/fifotest.elf
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/fifotest.bin (2012 bytes), load base 0x10054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/fifotest.bin 0x10054
+loaded 2012 bytes at 0x00010054, entry 0x00010054
+sd card 262144 bytes
+ok   first byte kept
+ok   second byte still waiting
+ok   second byte kept
+ok   fifo empty after
+FIFO OK
+halted on svc after 1842734 cycles

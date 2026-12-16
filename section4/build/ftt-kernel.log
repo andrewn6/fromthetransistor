@@ -34,13 +34,18 @@ built /Users/andrew/dev/misc/fromthetransistor/section4/build/rm.elf (5240 bytes
 run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/rm.elf
 flat /Users/andrew/dev/misc/fromthetransistor/section4/build/rm.bin (2800 bytes), load base 0x400054
 cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/rm.bin 0x400054
-/Users/andrew/dev/misc/fromthetransistor/section4/build/fs.img: 6 files, 29 clusters used
-built /Users/andrew/dev/misc/fromthetransistor/section4/build/kernel.elf (91305 bytes)
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/recv.elf (8904 bytes)
+run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/recv.elf
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/recv.bin (5580 bytes), load base 0x400054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/recv.bin 0x400054
+/Users/andrew/dev/misc/fromthetransistor/section4/build/fs.img: 7 files, 40 clusters used
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/kernel.elf (91822 bytes)
 run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/kernel.elf
-flat /Users/andrew/dev/misc/fromthetransistor/section4/build/kernel.bin (68984 bytes), load base 0x10054
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/kernel.bin (69352 bytes), load base 0x10054
 cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/kernel.bin 0x10054
-loaded 68984 bytes at 0x00010054, entry 0x00010054
+loaded 69352 bytes at 0x00010054, entry 0x00010054
 sd card 262144 bytes
+send file 2824 bytes
 kernel: boot
 kernel: paging on
 sd: card ready
@@ -76,8 +81,9 @@ echo 2756
 cat 3104
 ls 2992
 rm 2800
+recv 5580
 new.txt 640
-pid 2 exit 7
+pid 2 exit 8
 pid 2 exit 0
 rm: no such file 
 pid 2 exit 1
@@ -87,14 +93,16 @@ echo 2756
 cat 3104
 ls 2992
 rm 2800
-pid 2 exit 6
+recv 5580
+pid 2 exit 7
 $ hello.txt 15
 big.txt 1300
 echo 2756
 cat 3104
 ls 2992
 rm 2800
-pid 3 exit 6
+recv 5580
+pid 3 exit 7
 $ hi there
 pid 3 exit 8
 $ jello from fat
@@ -103,10 +111,23 @@ $ sh: not found
 pid 3 exit 127
 $ sh: not found 
 pid 3 exit 127
+$ recv: 2824 bytes
+pid 3 exit 0
+$ hello from a seperate program
+pid 3 exit 42
+$ hello.txt 15
+big.txt 1300
+echo 2756
+cat 3104
+ls 2992
+rm 2800
+recv 5580
+got 2824
+pid 3 exit 8
 $ pid 2 exit 0
 FORK OK
 $ from init
 pid 2 exit 9
 $ pid 1 exit 0
 all processes exited
-halted on svc after 84584261 cycles
+halted on svc after 135742904 cycles

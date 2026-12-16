@@ -1,0 +1,7 @@
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/sdbad.elf (4319 bytes)
+run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/sdbad.elf
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/sdbad.bin (2052 bytes), load base 0x10054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/sdbad.bin 0x10054
+ok    init
+ok    read
+ok    write

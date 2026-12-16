@@ -1,0 +1,20 @@
+built /Users/andrew/dev/misc/fromthetransistor/section4/build/uarttest.elf (3283 bytes)
+run: qemu-system-arm -M versatilepb -nographic -semihosting -kernel /Users/andrew/dev/misc/fromthetransistor/section4/build/uarttest.elf
+flat /Users/andrew/dev/misc/fromthetransistor/section4/build/uarttest.bin (1412 bytes), load base 0x10054
+cpu: ../obj_dir_cpu/cpu_sim /Users/andrew/dev/misc/fromthetransistor/section4/build/uarttest.bin 0x10054
+bootrom.v: 27 of 64 words
+- V e r i l a t i o n   R e p o r t: Verilator 5.048 2026-04-26 rev vUNKNOWN-built20260426
+- Verilator: Built from 0.454 MB sources in 12 modules, into 0.330 MB in 6 C++ files needing 0.001 MB
+- Verilator: Walltime 0.048 s (elab=0.008, cvt=0.026, bld=0.000); cpu 0.038 s on 1 threads; allocated 19.156 MB
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+warning: unknown warning option '-Wno-unnecessary-virtual-specifier'; did you mean '-Wno-duplicate-decl-specifier'? [-Wunknown-warning-option]
+1 warning generated.
+hello from the uart
+echo: ping
+halted after 6280918 cycles
+BOARD OK
