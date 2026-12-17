@@ -13,7 +13,7 @@
 - [ ] libc is gcc-dialect (casts, unsigned long long, #ifndef) and our compiler can't build it; nothing uses it. decide: gcc/qemu only, or port to our dialect
 - [x] bootrom.asm wired into soc.v: a 64-word rom at 0, the boot_rom pin picks rom or sram at reset. loads programs at 0x10054 over the uart (scripts/ftt rom)
 
-**5. operating system** (you are here)
+**5. operating system**
 - [x] mmu
   - [x] batches 1-5: skeleton, tlb, walk, faults/ctrl, soc wiring
   - [x] batch 6: `mmu.h` helpers
@@ -93,7 +93,9 @@
   - [x] hardening: stricter sim card (random NCR/token delays, ~100 acmd41 tries, long write busy, a no-card run expecting "sd: no card")
   - [x] hardening: timeouts in sd.v for the read token and write busy waits, so a bad card ends in S_ERROR instead of hanging
   - [x] quartus synth of soc.v with sd.v: 0 errors, no sd.v warnings, sd is 266 luts / 143 regs (tools/de10/de10.sh synth "Cyclone V" 5CSEBA6U23I7)
-  - [ ] board smoke test: sd.v + uart only, read block 0, print 55 AA, watch the spi pins with signaltap
+  - [ ] board smoke test: read block 0 off a real card, print 55 AA
+    - [x] section5/tests/sdboot.c on the existing soc, sent over the uart with tools/send.py (55 AA in the sim at the real sd clock, no card / read gave up on faults)
+    - [ ] run it on the board: needs the usb-blaster mini-b cable, a 3.3 v usb-serial on jp1, a microsd breakout on the sd pins
 - [x] fat
 - [ ] init, shell, download, cat, ls, rm
   - [x] batch 1: exec(name, arg): kernel copies one arg string to the top of the user stack, main(char *arg) gets it
@@ -120,12 +122,21 @@
 - [x] on-chip ram: board.v wraps soc.v with 128k at 0x10000 and a 16k stack (scripts/ftt board). small programs only, the os needs more
 - [ ] full compile for timing at 50mhz, then pins and flash once the board is connected
 
-**6. browser**
+**6. browser** (you are here)
 - [ ] tcp stack in the kernel, with send/recv/bind/connect syscalls
+  - tested against a scripted peer in cpu_tb.cpp (--net <script>), no sudo, runs in ftt all
+  - kernel 10.0.0.2 / 02:00:00:00:00:02, peer 10.0.0.1 / 02:00:00:00:00:01
+  - [x] batch 1: section6/net.c, polled eth driver, arp reply, ping reply; pingtest.c against --net ping (scripts/ftt ping, NET OK)
+  - [ ] batch 1b: net_poll() from the kernel's timer tick, the running os answers ping
+  - [ ] batch 2: ip + udp, bind/send/recv syscalls
+  - [ ] batch 3: tcp, one connection: handshake, in-order data + acks, fixed retransmit timer, close
+  - [ ] batch 4: connect, then telnetd
 - [ ] telnetd
 - [ ] dynamic linking (needs linker changes)
 - [ ] text web browser
 
 **7. physical**: optional, since the outline's intro now says "software only"
 bring it up on FPGA 10 de nano
+- de10-nano: the mini-usb uart port and the microsd slot are wired to the hps, not the fpga. the soc's uart and sd go on jp1 (tools/de10/soc/soc.qsf)
+- flashing goes through the usb-blaster ii port (mini-b), not the usb otg port
 - [ ] jtag bitbang, fpga board, bringup
