@@ -288,6 +288,9 @@ struct PhyLoopback {
   std::vector<uint8_t> inject;   // armed injection nibbles
   size_t ipos = 0;
   bool injecting = false;
+  bool loop = true;              // false (--net): the mac's tx goes to the peer, not back to rx
+  uint8_t tx_nib = 0;            // the mac's tx, sampled on each mii rising edge
+  bool tx_en = false;
 
   // arm: build the nibble stream for a whole frame - preamble, sfd,
   // bytes low-nibble-first, crc32 fcs little-endian (the mirror of
@@ -319,6 +322,8 @@ struct PhyLoopback {
     // mii rising edge
     int mii_clk = tick & 1;
     if (mii_clk) {
+      tx_nib = top->mii_txd;
+      tx_en = top->mii_tx_en;
       if (injecting) {
         if (ipos < inject.size()) {
           held_nib = inject[ipos++];
@@ -331,7 +336,7 @@ struct PhyLoopback {
         // rising edge: the mac just drove a new nibble (or dropped
         // tx_en). sample it now, present it to rx until the next rise
         held_nib = top->mii_txd;
-        held_dv  = top->mii_tx_en;
+        held_dv  = loop && top->mii_tx_en;
       }
     }
     top->mii_tx_clk = mii_clk;
@@ -339,6 +344,123 @@ struct PhyLoopback {
     top->mii_rxd    = held_nib;
     top->mii_rx_dv  = held_dv;
     tick++;
+  }
+};
+
+// 802.3 fcs, the same crc inject_frame appends
+static uint32_t fcs32(const uint8_t* p, size_t n) {
+  uint32_t c = 0xFFFFFFFFu;
+  for (size_t i = 0; i < n; i++) {
+    c ^= p[i];
+    for (int k = 0; k < 8; k++)
+      c = (c & 1) ? (c >> 1) ^ 0xEDB88320u : c >> 1;
+  }
+  return c ^ 0xFFFFFFFFu;
+}
+
+// the other machine on the wire for --net. "ping": an arp request for
+// 10.0.0.2, then an echo request once the arp reply is in
+struct NetPeer {
+  int stage = 0;                 // 0 send arp, 1 wait reply, 2 send ping, 3 wait reply, 4 done
+  int fails = 0;
+  uint8_t me[6] = {2, 0, 0, 0, 0, 1};
+  uint8_t them[6] = {0};         // learned from the arp reply
+  uint8_t my_ip[4] = {10, 0, 0, 1};
+  uint8_t their_ip[4] = {10, 0, 0, 2};
+  const char* payload = "hello from the peer";
+
+  // decoder for the mac's tx, like BootHost::observe
+  bool in_frame = false, hunting = true, lo = true;
+  uint8_t lo_nib = 0;
+  std::vector<uint8_t> f;
+
+  static int get16(const uint8_t* p) { return (p[0] << 8) | p[1]; }
+  static void put16(uint8_t* p, int v) { p[0] = v >> 8; p[1] = v; }
+  static int csum(const uint8_t* p, int n) {
+    uint32_t sum = 0;
+    for (int i = 0; i + 1 < n; i += 2) sum += get16(p + i);
+    if (n & 1) sum += p[n - 1] << 8;
+    while (sum >> 16) sum = (sum & 0xFFFF) + (sum >> 16);
+    return ~sum & 0xFFFF;
+  }
+
+  void check(const char* what, bool ok) {
+    printf("peer: %s %s\n", what, ok ? "ok" : "FAIL");
+    if (!ok) fails++;
+  }
+
+  void send_arp(PhyLoopback& phy) {
+    uint8_t b[42];
+    memset(b, 0xFF, 6);                          // broadcast
+    memcpy(b + 6, me, 6);
+    put16(b + 12, 0x0806);
+    put16(b + 14, 1); put16(b + 16, 0x0800); b[18] = 6; b[19] = 4;
+    put16(b + 20, 1);                            // request
+    memcpy(b + 22, me, 6); memcpy(b + 28, my_ip, 4);
+    memset(b + 32, 0, 6);  memcpy(b + 38, their_ip, 4);
+    phy.inject_frame(b, 42);
+  }
+
+  void send_ping(PhyLoopback& phy) {
+    int n = strlen(payload);
+    uint8_t b[14 + 28 + 64];
+    uint8_t* ip = b + 14;
+    uint8_t* icmp = ip + 20;
+    memcpy(b, them, 6); memcpy(b + 6, me, 6); put16(b + 12, 0x0800);
+    ip[0] = 0x45; ip[1] = 0; put16(ip + 2, 28 + n);
+    put16(ip + 4, 1); put16(ip + 6, 0); ip[8] = 64; ip[9] = 1;
+    put16(ip + 10, 0); memcpy(ip + 12, my_ip, 4); memcpy(ip + 16, their_ip, 4);
+    put16(ip + 10, csum(ip, 20));
+    icmp[0] = 8; icmp[1] = 0; put16(icmp + 2, 0);
+    put16(icmp + 4, 0x1234); put16(icmp + 6, 1);   // id, seq
+    memcpy(icmp + 8, payload, n);
+    put16(icmp + 2, csum(icmp, 8 + n));
+    phy.inject_frame(b, 14 + 28 + n);
+  }
+
+  void got_frame() {
+    if (f.size() < 4) return;
+    size_t n = f.size() - 4;
+    const uint8_t* b = f.data();
+    uint32_t fcs = b[n] | b[n + 1] << 8 | b[n + 2] << 16 | (uint32_t)b[n + 3] << 24;
+    if (stage == 1) {
+      check("arp reply fcs", fcs == fcs32(b, n));
+      check("arp reply", n >= 60 && get16(b + 12) == 0x0806 && get16(b + 20) == 2
+            && !memcmp(b, me, 6) && !memcmp(b + 28, their_ip, 4)
+            && !memcmp(b + 32, me, 6) && !memcmp(b + 38, my_ip, 4));
+      memcpy(them, b + 22, 6);
+      stage = 2;
+    } else if (stage == 3) {
+      int len = strlen(payload);
+      const uint8_t* ip = b + 14;
+      const uint8_t* icmp = ip + 20;
+      check("ping reply fcs", fcs == fcs32(b, n));
+      check("ping reply", n >= (size_t)(42 + len) && get16(b + 12) == 0x0800
+            && !memcmp(b, me, 6) && !memcmp(b + 6, them, 6)
+            && !memcmp(ip + 12, their_ip, 4) && !memcmp(ip + 16, my_ip, 4)
+            && csum(ip, 20) == 0 && icmp[0] == 0
+            && get16(icmp + 4) == 0x1234 && get16(icmp + 6) == 1
+            && csum(icmp, 8 + len) == 0 && !memcmp(icmp + 8, payload, len));
+      stage = 4;
+    } else {
+      printf("peer: unexpected frame, %zu bytes FAIL\n", n);
+      fails++;
+    }
+  }
+
+  // every cpu cycle after phy.step
+  void step(PhyLoopback& phy, bool mii_rise) {
+    if (stage == 0 && phy.tick > 2000) { send_arp(phy); stage = 1; }
+    if (stage == 2 && !phy.injecting) { send_ping(phy); stage = 3; }
+    if (!mii_rise) return;
+    if (!phy.tx_en) {
+      if (in_frame) { got_frame(); in_frame = false; }
+      return;
+    }
+    if (!in_frame) { in_frame = true; hunting = true; lo = true; f.clear(); }
+    if (hunting) { if (phy.tx_nib == 0xD) hunting = false; return; }   // preamble, sfd
+    if (lo) { lo_nib = phy.tx_nib; lo = false; }
+    else { f.push_back(lo_nib | (phy.tx_nib << 4)); lo = true; }
   }
 };
 
@@ -472,13 +594,15 @@ int main(int argc, char** argv) {
   const char* sendfile = 0;
   std::string script;
   std::string fault;
+  std::string net;
   while (argc >= 5 && (strcmp(argv[argc - 2], "--disk") == 0 || strcmp(argv[argc - 2], "--sd") == 0 ||
                        strcmp(argv[argc - 2], "--sh") == 0 || strcmp(argv[argc - 2], "--send") == 0 ||
-                       strcmp(argv[argc - 2], "--sd-fault") == 0)) {
+                       strcmp(argv[argc - 2], "--sd-fault") == 0 || strcmp(argv[argc - 2], "--net") == 0)) {
     if (strcmp(argv[argc - 2], "--disk") == 0) disk = argv[argc - 1];
     else if (strcmp(argv[argc - 2], "--sh") == 0) script = argv[argc - 1];
     else if (strcmp(argv[argc - 2], "--send") == 0) sendfile = argv[argc - 1];
     else if (strcmp(argv[argc - 2], "--sd-fault") == 0) fault = argv[argc - 1];
+    else if (strcmp(argv[argc - 2], "--net") == 0) net = argv[argc - 1];
     else sdimg = argv[argc - 1];
     argc -= 2;
   }
@@ -490,7 +614,7 @@ int main(int argc, char** argv) {
   bool uart_mode = (argc == 5 || argc == 6) && strcmp(argv[3], "--uart") == 0;
   bool eth_mode = argc == 5 && strcmp(argv[3], "--eth") == 0;
   if (argc != 3 && !uart_mode && !eth_mode) {
-    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject | --rom] [--disk img] [--sd img] [--sd-fault init|read|write|none] [--sh cmds] [--send file]\n");
+    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject | --rom] [--disk img] [--sd img] [--sd-fault init|read|write|none] [--net ping] [--sh cmds] [--send file]\n");
     return 1;
   }
 
@@ -557,6 +681,8 @@ int main(int argc, char** argv) {
   TxDecoder txd;
   PhyLoopback phy;
   BootHost host;
+  NetPeer peer;
+  phy.loop = net.empty();
 
   if (eth_mode) {
     // the image to download: writes 42 to results[0], copies the mmu
@@ -624,6 +750,8 @@ int main(int argc, char** argv) {
       host.step(phy);
       host.observe(phy.held_nib, phy.held_dv, ((phy.tick - 1) & 1) == 1);
     }
+    if (!net.empty())
+      peer.step(phy, ((phy.tick - 1) & 1) == 1);
     // present memory for the access the cpu wants this cycle. byte
     // reads put the addressed byte in lane 0 (the cpu only uses [7:0]).
     // mmio windows (uart, ethernet) are muxed inside soc.v, so skip
@@ -687,6 +815,13 @@ int main(int argc, char** argv) {
     return 1;
   }
   printf("halted on svc after %llu cycles\n", (unsigned long long)cycles);
+  if (!net.empty()) {
+    if (peer.stage != 4) {
+      printf("peer: FAIL, stopped at stage %d\n", peer.stage);
+      peer.fails++;
+    }
+    printf("peer: %s\n", peer.fails ? "FAIL" : "NET OK");
+  }
 
   if (eth_mode) {
     // the injected program wrote 42 to results[0] before halting.

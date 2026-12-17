@@ -12,6 +12,7 @@
 #   scripts/ftt test name [text]    build and run a cpu test, e.g. sdtest, timertest
 #                                   (text: what to send on the uart, default x)
 #   scripts/ftt sdbad               a card that gets stuck in init, read and write, or isn't there
+#   scripts/ftt ping                arp + ping against the sim's peer (section 6)
 #   scripts/ftt verilog             build and run the module testbenches (blink, uart, ethernet, mmu)
 #   scripts/ftt all                 verilog, every cpu test, then the kernel, with a summary
 set -e
@@ -21,7 +22,7 @@ SIM="$ROOT/obj_dir_cpu/cpu_sim"
 BUILD="$ROOT/section4/build"
 
 usage() {
-    sed -n '2,16p' "$0"
+    sed -n '2,17p' "$0"
     exit 1
 }
 
@@ -125,6 +126,12 @@ cmd_sdbad() {
     done
 }
 
+# the net code against the sim's peer: arp, then ping
+cmd_ping() {
+    build ../section6/tests/pingtest.c pingtest.elf
+    "$SIM" "$BUILD/pingtest.bin" 0x10054 --uart x --net ping
+}
+
 cmd_test() {
     local name="$1"
     local text="${2:-x}"
@@ -200,6 +207,7 @@ cmd_all() {
         step "$t" test "$t"
     done
     step sdbad sdbad
+    step ping ping
     step bootrom rom
     step board board
     step kernel kernel
@@ -219,6 +227,7 @@ case "$1" in
     rom)    shift; cmd_rom "$@" ;;
     board)  shift; cmd_board "$@" ;;
     sdbad)  shift; cmd_sdbad "$@" ;;
+    ping)   shift; cmd_ping "$@" ;;
     test)   shift; cmd_test "$@" ;;
     verilog) shift; cmd_verilog "$@" ;;
     all)    shift; cmd_all "$@" ;;
