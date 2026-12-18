@@ -75,9 +75,10 @@ build_kernel() {
 cmd_kernel() {
     local cycle="${1:-8000000}"
     build_kernel
-    # the first exit ends the test shell, the rest goes to pid 1's
+    # the first exit ends the test shell, the rest goes to pid 1's 
+
     "$SIM" "$BUILD/kernel.bin" 0x10054 --uart hello "$cycle" --sd "$BUILD/sd.img" \
-       --send "$BUILD/hello.bin" \
+       --send "$BUILD/hello.bin" --net ping \
        --sh "ls;echo hi there;cat hello.txt;nope;hello.txt;recv got;got;ls;exit;echo from init;exit"
 }
 

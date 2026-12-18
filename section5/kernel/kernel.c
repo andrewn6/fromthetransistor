@@ -1,6 +1,8 @@
 #include "../mmu.h"
 #include "../trap.h"
 #include "../../section4/uart.h"
+#include "../../section4/eth.h"
+#include "../../section6/net.c"
 #include "console.c"
 #include "syscall.h"
 #include "file.c"
@@ -44,6 +46,8 @@ int main() {
     mmu_enable();
     kputs("kernel: paging on\n");
     fat_mount();
+    net_init();
+    kputs("kernel: net up, 10.0.0.2\n");
     
     proc_new((int)&user_main);
 
