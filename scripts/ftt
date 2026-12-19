@@ -67,6 +67,9 @@ build_kernel() {
         cp "$BUILD/$p.bin" "$BUILD/disk/$p"
         files+=("$BUILD/disk/$p")
     done
+    build --user ../section6/user/udptest.c udptest.elf
+    cp "$BUILD/udptest.bin" "$BUILD/disk/udptest"
+    files+=("$BUILD/disk/udptest")
     cmd_disk "${files[@]}"
     cp "$BUILD/fs.img" "$BUILD/sd.img"
     build ../section5/kernel/kernel.c kernel.elf "${progs[@]}"
@@ -78,8 +81,8 @@ cmd_kernel() {
     # the first exit ends the test shell, the rest goes to pid 1's 
 
     "$SIM" "$BUILD/kernel.bin" 0x10054 --uart hello "$cycle" --sd "$BUILD/sd.img" \
-       --send "$BUILD/hello.bin" --net ping \
-       --sh "ls;echo hi there;cat hello.txt;nope;hello.txt;recv got;got;ls;exit;echo from init;exit"
+       --send "$BUILD/hello.bin" --net udp \
+       --sh "ls;echo hi there;cat hello.txt;nope;hello.txt;recv got;got;udptest;ls;exit;echo from init;exit"
 }
 
 cmd_run() {

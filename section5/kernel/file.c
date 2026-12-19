@@ -4,6 +4,7 @@
 #define F_RAW 3
 
 #define F_FAT 2
+#define FAT_UDP 4 
 #define DISK_BASE 0x000C0000
 #define DISK_PAGES 64
 
@@ -16,6 +17,7 @@
 
 int file_type[16];
 int file_ref[16];
+int file_sock[16]; 
 int proc_fd[24];    // NPROC * NFD: file index + 1, 0 means closed
 
 int file_alloc(int type) {
@@ -31,7 +33,9 @@ int file_alloc(int type) {
 }
 
 void file_put(int f) {
-    file_ref[f] = file_ref[f] - 1;
+    file_ref[f] = file_ref[f] - 1; 
+    if (file_ref[f] == 0 && file_type[f] == F_UDP)
+        udp_close(file_sock[f]);
 }
 
 int fd_file(int fd) {

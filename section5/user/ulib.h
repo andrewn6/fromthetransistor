@@ -59,6 +59,18 @@ int unlink(char *name) {
   return syscall(SYS_UNLINK, (int)name, 0, 0);
 }
 
+int bind(int port) {
+    return syscall(SYS_BIND, port, 0, 0);
+}
+
+int send(int fd, char *buf, int len) {
+    return syscall(SYS_SEND, fd, (int)buf, len);
+}
+
+int recv(int fd, char *buf, int len) {
+    return syscall(SYS_RECV, fd, (int)buf, len);
+}
+
 int ustrlen(char *s) {
     int n;
     n = 0;

@@ -359,15 +359,20 @@ static uint32_t fcs32(const uint8_t* p, size_t n) {
 }
 
 // the other machine on the wire for --net. "ping": an arp request for
-// 10.0.0.2, then an echo request once the arp reply is in
+// 10.0.0.2, then an echo request once the arp reply is in. "udp": the
+// same, then "hello udp" to port 7 until the echo comes back
 struct NetPeer {
   int stage = 0;                 // 0 send arp, 1 wait reply, 2 send ping, 3 wait reply, 4 done
+                                 // (udp: 4 send datagram, 5 wait echo, 6 done)
   int fails = 0;
   uint8_t me[6] = {2, 0, 0, 0, 0, 1};
   uint8_t them[6] = {0};         // learned from the arp reply
   uint8_t my_ip[4] = {10, 0, 0, 1};
   uint8_t their_ip[4] = {10, 0, 0, 2};
   const char* payload = "hello from the peer";
+  bool udp = false;              // --net udp: after the ping, a datagram to port 7 and its echo
+  const char* udp_msg = "hello udp";
+  int udp_sent_at = 0;           // resent every 2m ticks until the echo is back (port not bound yet)
 
   // decoder for the mac's tx, like BootHost::observe
   bool in_frame = false, hunting = true, lo = true;
@@ -418,6 +423,32 @@ struct NetPeer {
     phy.inject_frame(b, 14 + 28 + n);
   }
 
+  // pseudo header (src, dst, 0, 17, length) then the udp bytes
+  static int udp_csum(const uint8_t* ip, const uint8_t* u, int n) {
+    uint8_t t[12 + 1500];
+    memcpy(t, ip + 12, 8); t[8] = 0; t[9] = 17; put16(t + 10, n);
+    memcpy(t + 12, u, n);
+    return csum(t, 12 + n);
+  }
+
+  void send_udp(PhyLoopback& phy) {
+    int n = strlen(udp_msg);
+    uint8_t b[14 + 28 + 64];
+    uint8_t* ip = b + 14;
+    uint8_t* u = ip + 20;
+    memcpy(b, them, 6); memcpy(b + 6, me, 6); put16(b + 12, 0x0800);
+    ip[0] = 0x45; ip[1] = 0; put16(ip + 2, 28 + n);
+    put16(ip + 4, 2); put16(ip + 6, 0); ip[8] = 64; ip[9] = 17;
+    put16(ip + 10, 0); memcpy(ip + 12, my_ip, 4); memcpy(ip + 16, their_ip, 4);
+    put16(ip + 10, csum(ip, 20));
+    put16(u, 5000); put16(u + 2, 7); put16(u + 4, 8 + n); put16(u + 6, 0);
+    memcpy(u + 8, udp_msg, n);
+    int c = udp_csum(ip, u, 8 + n);
+    put16(u + 6, c ? c : 0xFFFF);
+    phy.inject_frame(b, 14 + 28 + n);
+    udp_sent_at = phy.tick;
+  }
+
   void got_frame() {
     if (f.size() < 4) return;
     size_t n = f.size() - 4;
@@ -442,6 +473,19 @@ struct NetPeer {
             && get16(icmp + 4) == 0x1234 && get16(icmp + 6) == 1
             && csum(icmp, 8 + len) == 0 && !memcmp(icmp + 8, payload, len));
       stage = 4;
+    } else if (stage == 5) {
+      int len = strlen(udp_msg);
+      const uint8_t* ip = b + 14;
+      const uint8_t* u = ip + 20;
+      check("udp echo fcs", fcs == fcs32(b, n));
+      check("udp echo", n >= (size_t)(42 + len) && get16(b + 12) == 0x0800
+            && !memcmp(b, me, 6) && !memcmp(b + 6, them, 6)
+            && ip[9] == 17 && csum(ip, 20) == 0
+            && !memcmp(ip + 12, their_ip, 4) && !memcmp(ip + 16, my_ip, 4)
+            && get16(u) == 7 && get16(u + 2) == 5000 && get16(u + 4) == 8 + len
+            && get16(u + 6) != 0 && udp_csum(ip, u, 8 + len) == 0
+            && !memcmp(u + 8, udp_msg, len));
+      stage = 6;
     } else {
       printf("peer: unexpected frame, %zu bytes FAIL\n", n);
       fails++;
@@ -452,6 +496,8 @@ struct NetPeer {
   void step(PhyLoopback& phy, bool mii_rise) {
     if (stage == 0 && phy.tick > 2000) { send_arp(phy); stage = 1; }
     if (stage == 2 && !phy.injecting) { send_ping(phy); stage = 3; }
+    if (udp && stage == 4 && !phy.injecting) { send_udp(phy); stage = 5; }
+    if (stage == 5 && phy.tick - udp_sent_at > 2000000 && !phy.injecting) send_udp(phy);
     if (!mii_rise) return;
     if (!phy.tx_en) {
       if (in_frame) { got_frame(); in_frame = false; }
@@ -614,7 +660,7 @@ int main(int argc, char** argv) {
   bool uart_mode = (argc == 5 || argc == 6) && strcmp(argv[3], "--uart") == 0;
   bool eth_mode = argc == 5 && strcmp(argv[3], "--eth") == 0;
   if (argc != 3 && !uart_mode && !eth_mode) {
-    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject | --rom] [--disk img] [--sd img] [--sd-fault init|read|write|none] [--net ping] [--sh cmds] [--send file]\n");
+    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject | --rom] [--disk img] [--sd img] [--sd-fault init|read|write|none] [--net ping|udp] [--sh cmds] [--send file]\n");
     return 1;
   }
 
@@ -683,6 +729,7 @@ int main(int argc, char** argv) {
   BootHost host;
   NetPeer peer;
   phy.loop = net.empty();
+  peer.udp = net == "udp";
 
   if (eth_mode) {
     // the image to download: writes 42 to results[0], copies the mmu
@@ -816,7 +863,8 @@ int main(int argc, char** argv) {
   }
   printf("halted on svc after %llu cycles\n", (unsigned long long)cycles);
   if (!net.empty()) {
-    if (peer.stage != 4) {
+    int want = peer.udp ? 6 : 4;
+    if (peer.stage != want) {
       printf("peer: FAIL, stopped at stage %d\n", peer.stage);
       peer.fails++;
     }

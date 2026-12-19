@@ -107,6 +107,52 @@ int sys_unlink(int name) {
   return fat_unlink();
 }
 
+
+int sys_bind(int port) {
+    int s;
+    int f;
+    int fd;
+    s = udp_open(port);
+    if (s < 0)
+        return -1;
+    f = file_alloc(F_UDP);
+    if (f < 0) {
+        udp_close(s);
+        return -1;
+    }
+    file_sock[f] = s;
+    fd = fd_alloc(f);
+    if (fd < 0)
+        file_put(f);
+    return fd;
+}
+
+int sys_send(int fd, char *buf, int len) {
+    int f;
+    f = fd_file(fd);
+    if (f < 0 || file_type[f] != F_UDP)
+        return -1;
+    if (!user_ok((int)buf, len))
+        return -1;
+    return udp_send(file_sock[f], buf, len);
+}
+
+int sys_recv(int fd, char *buf, int len) {
+    int f;
+    int *frame;
+    f = fd_file(fd);
+    if (f < 0 || file_type[f] != F_UDP)
+        return -1;
+    if (!user_ok((int)buf, len))
+        return -1;
+    if (!udp_ready[file_sock[f]]) {
+        frame = (int *)svc_frame();
+        frame[13] = frame[13] - 4;
+        proc_save(frame);
+        return proc_switch();
+    }
+    return udp_recv(file_sock[f], buf, len);
+}
 int on_syscall(int n, int a, int b, int c) {
     if (n == SYS_WRITE)
         return sys_write(a, (char *)b, c);
@@ -134,6 +180,12 @@ int on_syscall(int n, int a, int b, int c) {
         return sys_list(a, (char *)b);
     if (n == SYS_UNLINK)
       return sys_unlink(a);
+    if (n == SYS_BIND)
+        return sys_bind(a);
+    if (n == SYS_SEND)
+        return sys_send(a, (char *)b, c);
+    if (n == SYS_RECV)
+        return sys_recv(a, (char *)b, c);
     kprintf("unknown syscall %d\n", n);
     return -1;
 }

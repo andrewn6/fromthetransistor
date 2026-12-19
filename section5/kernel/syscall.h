@@ -12,6 +12,9 @@
 #define SYS_MPROTECT 12
 #define SYS_LIST 13 
 #define SYS_UNLINK 14 
+#define SYS_BIND 15
+#define SYS_SEND 16 
+#define SYS_RECV 17
 
 #define STDIN 0 
 #define STDOUT 1 
