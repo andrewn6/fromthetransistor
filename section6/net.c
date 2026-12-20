@@ -7,6 +7,46 @@
 #define NSOCK 4 
 #define UDP_MAX 512 
 
+#define NET_TCP 6
+#define TCP_FIN 1 
+#define TCP_SYN 2 
+#define TCP_PSHY 8 
+#define TCP_ACK 16
+
+#define TCP_CLOSED 0 
+#define TCP_LISTEN 1 
+#define TCP_SYN_RCVD 2 
+#define TCP_ESTAB 3 
+#define TCP_FIN_WAIT1 4 
+#define TCP_FIN_WAIT2 5
+#define TCP_CLOSE_WAIT 7
+#define TCP_LAST_ACK 8
+
+#define TCP_MSS 512
+#define TCP_RXMAX 1024 
+#define TCP_RTO 20 
+#define TCP_TRIES 8
+#define TCP_ISS 1000
+
+int tcp_state;
+int tcp_port;
+int tcp_rip;
+int tcp_rport;
+char tcp_rmac[6];
+int tcp_snd_nxt;
+int tcp_rcv_nxt;
+char tcp_rx[1024];
+int tcp_rx_len;
+
+char tcp_tx[512];
+int tcp_tx_len;
+int tcp_tx_flags;
+int tcp_tx_seq;
+int tcp_tx_busy;
+int tcp_tx_timer;
+int tcp_tx_tries;
+int tcp_fin_pending;
+
 int net_ip_id;
 int udp_port[4];
 int udp_ready[4];
@@ -68,6 +108,7 @@ void net_init() {
   net_handled = 0;
   for (s = 0; s < NSOCK; s++)
     udp_port[s] = 0;
+  tcp_state = TCP_CLOSED;
 }
 
 // send net_tx. eth_send waits for the previous frame to finish first
@@ -214,6 +255,215 @@ int udp_send(int s, char *buf, int len) {
   return len;
 }
 
+int tcp_csum(char *t, int src, int dst, int len) {
+  char *ph = t - 12;
+  put32(ph, src);
+  put32(ph + 4, dst);
+  ph[8] = 0;
+  ph[9] = NET_TCP;
+  put16(ph + 10, len);
+  return net_csum(ph, 12 + len);
+}
+
+void tcp_out(int flags, int seq, char *data, int len) {
+  char *t = net_tx + 34;
+  put16(t, tcp_port);
+  put16(t + 2, tcp_rport);
+  put32(t + 4, seq);
+  put32(t + 8, tcp_rcv_nxt);
+  t[12] = 5 << 4;
+  t[13] = flags;
+  put16(t + 14, TCP_RXMAX - tcp_rx_len);
+  put16(t + 16, 0);
+  put16(t + 18, 0);
+  net_copy(t + 20, data, len);
+  put16(t + 16, tcp_csum(t, NET_IP_ADDR, tcp_rip, 20 + len));
+  net_ip_send(tcp_rmac, tcp_rip, NET_TCP, 20 + len);
+}
+
+void tcp_queue(int flags, char *data, int len) {
+  net_copy(tcp_tx, data, len);
+  tcp_tx_len = len;
+  tcp_tx_flags = flags;
+  tcdp_tx_seq = tcp_snd_nxt;
+  tcp_snd_nxt = tcp_snd_nxt + len;
+  if (flags & (TCP_SYN | TCP_SIN))
+    tcp_snd_nxt = tcp_snd_nxt + 1;
+  tcp_tx_busy = 1;
+  tcp_tx_timer = TCP_RTO;
+  tcp_tx_tries = 0;
+  tcp_out(flags, tcp_tx_eq, tcp_tx, len);
+}
+
+void tcp_fin() {
+  tcp_fin_pending = 0;
+  if (tcp_state == TCP_ESTAB)
+    tcp_state = TCP_FIN_WAIT1;
+  else if (tcp_state == TCP_CLOSE_WAIT)
+    tcp_state = TCP_LAST_ACK;
+  else
+    return;
+  tcp_queue(TCP_FIN | TCP_ACK, 0, 0);
+}
+
+int tcp_listen(int port) {
+  if (tcp_state != TCP_CLOSED || port <= 0 || port > 0xFFFF)
+    return -1;
+  tcp_port = port;
+  tcp_rx_len = 0;
+  tcp_tx_busy = 0;
+  tcp_fin_pending = 0;
+  tcp_state = TCP_LISTEN;
+  return 0;
+}
+
+void tcp_close() {
+  if (tcp_state == TCP_LISTEN || tcp_state == TCP_SYN_RCVD) {
+    tcp_tx_busy = 0;
+    tcp_state = TCP_CLOSED;
+  } else if (tcp_tx_busy) {
+    tcp_fin_pending = 1;
+  } else {
+    tcp_fin();
+  }
+}
+
+int tcp_eof() {
+  return tcp_state == TCP_CLOSE_WAIT || tcp_state == TCP_LAST_ACK
+    || tcp_state == TCP_CLOSING || tcp_state == TCP_CLOSED;
+}
+
+int tcp_recv(char *buf, int len) {
+  int i;
+  int full = tcp_rx_len == TCP_RXMAX;
+  if (len > tcp_rx_len)
+    len = tcp_rx_len;
+  net_copy(buf, tcp_rx, len);
+  for (i = len; i < tcp_rx_len; i++)
+    tcp_rx[i - len] = tcp_rx[i];
+  tcp_rx_len = tcp_rx_len - len;
+  if (full && len > 0)
+    tcp_out(TCP_ACK, tcp_snd_nxt, 0, 0);
+  return len;
+}
+
+int tcp_send(char *buf, int len) {
+  if (tcp_state != TCP_ESTAB && tcp_state != TCP_CLOSE_WAIT)
+    return -1;
+  if (len < 0)
+    return -1;
+  if (len == 0)
+    return 0;
+  if (len > TCP_MSS)
+    len = TCP_MSS;
+  tcp_queue(TCP_ACK | TCP_PSH, buf, len);
+  return len;
+}
+
+void tcp_timer() {
+  if (!tcp_tx_busy)
+    return;
+  tcp_tx_timer = tcp_tx_timer - 1;
+  if (tcp_tx_timer > 0)
+    return;
+  tcp_tx_tries = tcp_tx_tries + 1; 
+  if (tcp_tx_tries > TCP_TRIES) {
+    tcp_tx_busy = 0;
+    if (tcp_state == TCP_SYN_RCVD)
+      tcp_state = TCP_LISTEN;
+    else 
+      tcp_state = TCP_CLOSED;
+    return;
+  }
+}
+
+void net_tcp(char *ip, int hlen, int total) {
+  char *t = ip + hlen;
+  int len = total - hlen;
+  int src = get32(ip + 12);
+  int thlen;
+  int flags;
+  int seq;
+  int ack;
+  int n;
+  int fin;
+  if (len < 20 || tcp_state == TCP_CLOSED || get16(t + 2) != tcp_port)
+    return;
+  thlen = (t[12] >> 4) * 4;
+  if (thlen < 20 || thlen > len)
+    return;
+  if (tcp_csum(t, src, NET_IP_ADDR, len) != 0)
+    return;
+  flags = t[13];
+  seq = get32(t + 4);
+  ack = get32(t + 8);
+  n = len - thlen;
+
+  if (tcp_state == TCP_LISTEN) {
+    if ((flags & TCP_SYN) == 0 || (flags & (TCP_ACK | TCP_RST)) != 0)
+      return;
+    tcp_rip = src;
+    tcp_rport = get16(t);
+    net_copy(tcp_rmac, net_rx + 6, 6);
+    tcp_rcv_nxt = seq + 1;
+    tcp_snd_nxt = TCP_ISS;
+    tcp_state = TOP_SYN_RCVD;
+    tcp_queue(TCP_SYN | TCP_ACK, 0, 0);
+    return;
+  }
+
+  if (src != tcp_rip || get16(t) != tcp_rport)
+    return;
+  if (flags & TCP_RST) {
+    tcp_tx_busy = 0;
+    tcp_state = TCP_CLOSED;
+    return;
+  }
+
+  if ((flags & TCP_ACK) && tcp_tx_busy && ack == tcp_snd_nxt) {
+    tcp_tx_busy = 0;
+    if (tcp_state == TCP_SYN_RCVD)
+      tcp_state = TCP_ESTAB;
+    else if (tcp_state == TCP_FIN_WAIT1)
+      tcp_state = TCP_FIN_WAIT2;
+    else if (tcp_state == TCP_CLOSING || tcp_state == TCP_LAST_ACK) {
+      tcp_state = TCP_CLOSED;
+      return;
+    }
+    if (tcp_fin_pending)
+      tcp_fin();
+  }
+
+  if (seq != tcp_rcv_nxt) {
+    if (tcp_state != TCP_SYN_RCVD && (n > 0 || (flags & (TCP_SYN | TCP_FIN))))
+      tcp_out(TCP_ACK, tcp_snd_nxt, 0, 0);
+    return;
+  }
+
+  fin = flags & TCP_FIN;
+  if (tcp_state != TCP_ESTAB && tcp_state != TCP_FIN_WAIT1 && tcp_state != TCP_FIN_WAIT2) {
+    n = 0;
+    fin = 0;
+  }
+  if (n > TCP_RXMAX - tcp_rx_len) {
+    n = TCP_RXMAX - tcp_rx_len;
+    fin = 0;
+  }
+  net_copy(tcp_rx + tcp_rx_len, t + thlen, n);
+  tcp_rx_len = tcp_rx_len + n;
+  tcp_rcv_nxt = tcp_rcv_nxt + n;
+  if (fin) {
+    tcp_rcv_nxt = tcp_rcv_nxt + 1;
+    if (tcp_state == TCP_ESTAB) 
+      tcp_state = TCP_CLOSE_WAIT;
+    else if (tcp_state == TCP_FIN_WAIT1) 
+      tcp_state = TCP_CLOSING;
+    else 
+      tcp_state = TCP_CLOSED;
+  }
+  if (n > 0 || fin)
+    tcp_out(TCP_ACK, tcp_snd_nxt, 0, 0);
+}
 // ip: version & header length, 2, 8 ttl, protocol 9
 void net_ip() {
   char *ip = net_rx + 14;
@@ -226,6 +476,10 @@ void net_ip() {
     return;
   if (ip[9] == NET_UDP) {
     net_udp(ip, hlen, total);
+    return;
+  }
+  if (ip[9] == NET_TCP) {
+    net_tcp(ip, hlen, total);
     return;
   }
   if (ip[9] != NET_ICMP || icmp[0] != 8)

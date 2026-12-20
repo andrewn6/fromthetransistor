@@ -34,6 +34,7 @@ void on_tick(int *frame) {
     *status = 1;
     ticks = ticks + 1;
     net_poll();
+    tcp_timer();
     schedule(frame);
 }
 

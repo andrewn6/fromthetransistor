@@ -107,6 +107,57 @@ int sys_unlink(int name) {
   return fat_unlink();
 }
 
+int sys_block() {
+    int *frame 
+    frame = (int *)svc_frame();
+    frame[13] = frame[13] - 4;
+    proc_save(frame);
+    return proc_switch();
+}
+
+int sys_listen(int port) {
+    int f;
+    int fd;
+    if (tcp_listen(port) < 0)
+        return -1;
+    f = file_alloc(F_TCP);
+    if (f < 0) {
+        tcp_close();
+        return -1;
+    }
+    fd = fd_alloc(f);
+    if (fd < 0)
+        file_put(f);
+    return fd;
+}
+
+int sys_accept(int fd) {
+    int f;
+    f = fd_file(fd);
+    if (f < 0 || file_type[f] != F_TCP)
+        return -1;
+    if (tcp_state == TCP_LISTEN || tcp_state == TCP_SYN_RCVD)
+        return sys_block();
+    if (tcp_state == TCP_ESTAB || tcp_state == TCP_CLOSE_WAIT)
+        return 0;
+    return -1;
+}
+
+int sys_tcp_send(char *buf, int len) {
+    if (!user_ok((int)buf, len))
+        return -1;
+    if (tcp_tx_busy && (tcp_state == TCP_ESTAB || tcp_state == TCP_CLOSE_WAIT))
+        return sys_block();
+    return tcp_send(buf, len);
+}
+
+int sys_tcp_recv(char *buf, int len) {
+    if (!user_ok((int)buf, len))
+        return -1;
+    if (tcp_rx_len == 0 && !tcp_eof())
+        return sys_block();
+    return tcp_recv(buf, len);
+}
 
 int sys_bind(int port) {
     int s;
@@ -132,6 +183,8 @@ int sys_send(int fd, char *buf, int len) {
     f = fd_file(fd);
     if (f < 0 || file_type[f] != F_UDP)
         return -1;
+    if (f >= && file_tupe[f] == F_TCP)
+        return sys_tcp_send(buf, len);
     if (!user_ok((int)buf, len))
         return -1;
     return udp_send(file_sock[f], buf, len);
@@ -143,6 +196,9 @@ int sys_recv(int fd, char *buf, int len) {
     f = fd_file(fd);
     if (f < 0 || file_type[f] != F_UDP)
         return -1;
+    if (f >= 0 && file_type[f] == F_TCP)
+        return sys_tcp_recv(buf, len);
+
     if (!user_ok((int)buf, len))
         return -1;
     if (!udp_ready[file_sock[f]]) {
@@ -186,6 +242,10 @@ int on_syscall(int n, int a, int b, int c) {
         return sys_send(a, (char *)b, c);
     if (n == SYS_RECV)
         return sys_recv(a, (char *)b, c);
+    if (n == SYS_LISTEN)
+        return sys_listen(a);
+    if (n == SYS_ACCEPT)
+        return sys_accept(a);
     kprintf("unknown syscall %d\n", n);
     return -1;
 }

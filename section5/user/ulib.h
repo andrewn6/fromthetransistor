@@ -100,3 +100,10 @@ void printn(int n) {
     print(b + i);
 }
 
+int listen(int port) {
+    return syscall(SYS_LISTEN, port, 0, 0);
+}
+
+int accept(int fd) {
+    return syscall(SYS_ACCEPT, fd, 0, 0);
+}

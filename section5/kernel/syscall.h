@@ -15,7 +15,8 @@
 #define SYS_BIND 15
 #define SYS_SEND 16 
 #define SYS_RECV 17
-
+#define SYS_LISTEN 18
+#define SYS_ACCEPT 19
 #define STDIN 0 
 #define STDOUT 1 
 #define STDERR 2
