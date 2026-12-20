@@ -1,7 +1,6 @@
 // tcptest.c - tcp echo on port 7: take one connection, send back whatever
 // arrives until the peer closes, then close our side. run with --net tcp
 #include "../../section5/kernel/syscall.h"
-#include "../../section5/user/ulib.h"
 
 char buf[128];
 

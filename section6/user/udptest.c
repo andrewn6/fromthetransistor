@@ -1,7 +1,6 @@
 // udptest.c - udp echo on port 7: wait for one datagram, send it back.
 // run with --net udp, the peer sends "hello udp" and checks the echo
 #include "../../section5/kernel/syscall.h"
-#include "../../section5/user/ulib.h"
 
 char buf[64];
 

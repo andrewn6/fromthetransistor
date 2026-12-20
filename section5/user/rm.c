@@ -1,5 +1,4 @@
 #include "../kernel/syscall.h"
-#include "ulib.h"
 
 int main(char *arg) {
   if (unlink(arg) < 0) {

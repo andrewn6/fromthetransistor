@@ -62,13 +62,17 @@ build_kernel() {
         progs+=(--prog "$p=build/$p.bin")
     done
     mkdir -p "$BUILD/disk"
+    # the shared library, then the disk programs linked against it at exec
+    build --lib ../section6/libu.c libu.elf
+    cp "$BUILD/libu.bin" "$BUILD/disk/libu"
+    files+=("$BUILD/disk/libu")
     for p in echo cat ls rm recv; do
-        build --user "../section5/user/$p.c" "$p.elf"
+        build --dyn "../section5/user/$p.c" "$p.elf"
         cp "$BUILD/$p.bin" "$BUILD/disk/$p"
         files+=("$BUILD/disk/$p")
     done
-    for p in udptest tcptest; do
-        build --user "../section6/user/$p.c" "$p.elf"
+    for p in udptest tcptest dynhello; do
+        build --dyn "../section6/user/$p.c" "$p.elf"
         cp "$BUILD/$p.bin" "$BUILD/disk/$p"
         files+=("$BUILD/disk/$p")
     done
@@ -84,7 +88,7 @@ cmd_kernel() {
 
     "$SIM" "$BUILD/kernel.bin" 0x10054 --uart hello "$cycle" --sd "$BUILD/sd.img" \
        --send "$BUILD/hello.bin" --net tcp \
-       --sh "ls;echo hi there;cat hello.txt;nope;hello.txt;recv got;got;udptest;tcptest;ls;exit;echo from init;exit"
+       --sh "ls;echo hi there;cat hello.txt;nope;hello.txt;recv got;got;udptest;tcptest;dynhello;ls;exit;echo from init;exit"
 }
 
 cmd_run() {

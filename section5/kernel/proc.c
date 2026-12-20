@@ -18,6 +18,14 @@
 #define CODE_SIZE 0x10000
 #define CODE_PAGES 16
 
+#define LIB_BASE 0x00600000
+#define LIB_PHYS 0x00140000
+#define LIB_PAGES 4 
+#define LIB_MAGIC 0x5542494C
+#define LIB_MAGIC 0x314E5944
+
+int lib_loaded;
+
 int proc_size[3];
 char exec_name[16];
 #define ARG_SIZE 32 
@@ -77,7 +85,11 @@ void proc_map(int i) {
             mmu_map(pt, USER_BASE + j * PAGE_SIZE,
                     proc_code_phys(i) + j * PAGE_SIZE,
                     PTE_PRESENT | PTE_WRITE | PTE_USER);
-
+    
+    map_range(pt, LIB_PHYS, LIB_PAGES, PTE_PRESENT | PTE_WRITE);
+    for (j = 0; j < LIB_PAGES; j++)
+        mmu_map(pt, LIB_BASE + j * PAGE_SIZE, LIB_PHYS + j * PAGE_SIZE,
+                PTE_PRESENT | PTE_USER);
 
 }
 
@@ -376,6 +388,91 @@ int prog_find() {
     return 0;
 }
 
+int name16_eq(char *a, char *b) {
+    int k;
+    for (k = 0; k < 16; k++) {
+        if (a[k] != b[k])
+            return 0;
+        if (a[k] == 0)
+            return 1;
+    }
+    return 1;
+}
+int lib_load() {
+    int f;
+    int k;
+    int *h;
+    char *name;
+    if (lib_loaded)
+        return 1;
+    name = "libu";
+    for (k = 0; k < 5; k++)
+        exec_name[k] = name[k];
+    f = fat_prog();
+    if (f < 0)
+        return 0;
+    if (file_size[f] > LIB_PAGES * PAGE_SIZE - 0x54) {
+        file_put(f);
+        return 0;
+    }
+    fat_read(f, (char *)(LIB_PHYS + 0x54), file_size[f]);
+    file_put(f);
+    h = (int *)(LIB_PHYS + 0x54);
+    if (h[1] != LIB_MAGIC)
+        return 0;
+    lib_loaded = 1;
+    return 1;
+}
+
+// find addy that libu exporsts name at
+int lib_find(char *name) {
+    int *h;
+    int *w;
+    char *e;
+    int i;
+    h = (int *)(LIB_PHYS + 0x54);
+    for (i = 0; i < h[2]; i++) {
+        e = (char *)(h[3] - LIB_BASE + LIB_PHYS + i *20);
+        if (name16_eq(e, name)) {
+            w = (int *)(e + 16);
+            return w[0];
+        }
+    }
+    return 0;
+}
+
+int proc_link(int i) {
+    int code;
+    int *h;
+    int *w;
+    int *stub;
+    char *e;
+    int addr;
+    int k;
+    code = proc_code_phys(i);
+    h = (int *)(code + 0x54);
+    if (h[1] != DYN_MAGIC)
+        return 0;
+    if (!lib_load()) {
+        kputs("exec: no libu\n");
+        return -1;
+    }
+    if (h[2] < 0|| h[2] > 64)
+        return -1;
+    for (k = 0; k < h[2]; k++) {
+        e = (char *)(h[3] - USER_BASE + code + k * 20);
+        addr = lib_find(e);
+        if (addr == 0) {
+            kprintf("exec: libu has no %s\n", e);
+            return -1;
+        }
+        w = (int *)(e + 16);
+        stub = (int *)(w[0] - USER_BASE + code);
+        stub[1] = addr;
+    }
+    return 0;
+}
+
 int proc_exec(int name, int arg) {
     int entry;
     int f;
@@ -422,6 +519,9 @@ int proc_exec(int name, int arg) {
       file_put(f);
     }
     proc_size[cur] = (size + 3) / 4 * 4;
+
+    if (proc_link(cur) < 0)
+        return sys_exit(127);
     
     frame = (int *)svc_frame();
     for (k = 0; k < FRAME_WORDS; k++)

@@ -5,12 +5,27 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "section3"))
 
 import struct
+import re 
 import compiler
 import assembler
 import linker
 
 USER_BASE = 0x400000
-KERNEL_START = r"""
+LIB_BASE = 0x600000
+LIB_MAGIC = 0x5542494C
+DYN_MAGIC = 0x314E5944
+LIBU_SRC = os.path.join(os.path.dirname(HERE), "section6", "libu.c")
+
+DYN_MAIN = r"""
+__dyn_main:
+    bl main 
+    mov r1, r0
+    mov r0, #1 
+    svc 0
+.Ldynhang:
+    b .Ldynhang
+"""
+KERNEL_START = r""" 
 .text
 .global _start
 _start:
@@ -277,6 +292,57 @@ __modsi3:
 
 BUILD_DIR = os.path.join(HERE, "build")
 
+def labels(asm):
+    return re.findall(r"\s*([A-Za-z_]\w*):", asm, re.M)
+
+def lib_body(path=LIBU_SRC):
+    with open(path) as f:
+        return RUNTIME + "\n" + compiler.compile_text(f.read(), path)
+
+def name_table(label, names):
+    out = [f"{label}:"]
+    for n in names:
+        if len(n) > 15:
+            raise SystemExit(f"build: {n!r} is too long for the link table (15 chars)")
+        out += ['f .asciz "{}"', f" .zero {15 - len(n)}", f". .word {n}"]
+    return "\n".join(out) + "\n"
+
+def lib_text(path):
+    body = lib_body(path)
+    names = labels(body)
+    head = f""".text 
+.global _start
+_start:
+    b _start 
+    .word {LIB_MAGIC:#x}
+    .word {len(names)}
+    .word __exports
+""" 
+    return head + name_table("__exports", names) + body 
+
+def dyn_text(asm_text, cfile):
+    defined = set(labels(asm_text))
+    used = set(re.findall(r"\bbl\s+([A-Za-z_]\w*)", asm_text))
+    used |= set(re.findall(r"=\s*([A-Za-z_]\w*)", asm_text))
+    imports = sorted(used - defined)
+    exports = set(labels(lib_body()))
+    missing = [n for n in imports if n not in exports]
+    if missing:
+        raise SystemExit(f"build: {cfile} uses {', '.join(missing)}, which libu doesn't have")
+    head = f""".text
+.global _start
+_start:
+    b __dyn_main
+    .word {DYN_MAGIC:#x}
+    .word {len(imports)}
+    .word __imports
+"""
+    stubs = ""
+    for n in imports:
+        stubs += f"{n}:\n"
+        stubs += "    .word 0xE51FF004      @ ldr pc, [pc, #-4]: jump through the next word\n"
+        stubs += "    .word 0               @ exec puts libu's address here\n"
+    return head + name_table("__imports", imports) + DYN_MAIN + stubs + asm_text
 
 def progs_blob(progs, pad):
     head = struct.pack("<I", len(progs))
@@ -291,19 +357,29 @@ def progs_blob(progs, pad):
         images += img 
     return b"\0" * pad + head + images
 
-def build(cfile, elffile, user=False, progs=()):
+def build(cfile, elffile, user=False, progs=(), lib=False, dyn=False):
     with open(cfile) as f:
         src = f.read()
     asm_text = compiler.compile_text(src, cfile)
-    start = USER_START if user else KERNEL_START
-    full = start + RUNTIME + "\n" + asm_text
-
+    if lib:
+        full = lib_text(cfile)
+        base = LIB_BASE
+    elif dyn:
+        full = dyn_text(asm_text, cfile)
+        base = USER_BASE
+    else:
+        start = USER_START if user else KERNEL_START 
+        full = start + RUNTIME + "\n" + asm_text
+        base = USER_BASE if user else linker.ELFLinker.DEFAULT_LOAD_ADDR
+    
     a = assembler.Asm()
     a.pass1(full)
     a.pass2()
     text, data, symbols, relocs = a.object()
+    if lib and data:
+        raise SystemExit("build: libu can't have globals or string literals, its pages are shared read-only")
 
-    ld = linker.ELFLinker(load_addr=USER_BASE if user else linker.ELFLinker.DEFAULT_LOAD_ADDR)
+    ld = linker.ELFLinker(load_addr=base)
     ld.add_section(".text", text)
     ld.add_section(".data", data, flags=linker.SHF_ALLOC | linker.SHF_WRITE)
     pad = -(len(text) + len(data)) % 4
@@ -336,18 +412,24 @@ def build(cfile, elffile, user=False, progs=()):
 if __name__ == "__main__":
     args = sys.argv[1:]
     user = False
+    lib = False
+    dyn = False
     progs = []
     files = []
     while args:
         a = args.pop(0)
         if a == "--user":
             user = True
+        elif a == "--lib":
+            lib = True
+        elif a == "--dyn":
+            dyn = True
         elif a == "--prog":
             name, path = args.pop(0).split("=", 1)
             progs.append((name, path))
         else:
             files.append(a)
     if len(files) != 2:
-        print("usage: uv run build.py [--user] input.c output.elf [--prog name=file.bin ...]", file=sys.stderr)
+        print("usage: uv run build.py [--user | --lib | --dyn] input.c output.elf [--prog name=file.bin ...]", file=sys.stderr)
         sys.exit(1)
-    build(files[0], files[1], user, progs)
+    build(files[0], files[1], user, progs, lib, dyn)
