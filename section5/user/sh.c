@@ -24,6 +24,8 @@ int main(char *arg) {
       return 1;
     if (line[n - 1] == '\n')
       n--;
+    if (n > 0 && line[n - 1] == '\r')
+      n--;
     line[n] = 0;
 
     // cut at the first space: line is the name, line + i is the arg

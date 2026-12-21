@@ -4,6 +4,8 @@ int sys_write(int fd, char *buf, int len) {
     f = fd_file(fd);
     if (f < 0) 
         return -1;
+    if (file_type[f] == F_TCP)
+        return sys_tcp_send(buf, len);
     if (!user_ok((int)buf, len))
         return -1;
     if (file_type[f] == F_FAT)
@@ -31,6 +33,8 @@ int sys_read(int fd, char *buf, int len) {
     f = fd_file(fd);
     if (f < 0) 
         return -1;
+    if (file_type[f] == F_TCP)
+        return sys_tcp_recv(buf, len);
     if (!user_ok((int)buf, len))
         return -1;
     if (file_type[f] == F_FAT)
@@ -108,7 +112,7 @@ int sys_unlink(int name) {
 }
 
 int sys_block() {
-    int *frame 
+    int *frame;
     frame = (int *)svc_frame();
     frame[13] = frame[13] - 4;
     proc_save(frame);
@@ -131,12 +135,41 @@ int sys_listen(int port) {
     return fd;
 }
 
+int sys_connect(int ip, int port) {
+    int f;
+    int fd;
+    if (tcp_connect(ip, port) < 0)
+        return -1;
+    f = file_alloc(F_TCP);
+    if (f < 0) {
+        tcp_close();
+        return -1;
+    }
+    fd = fd_alloc(f);
+    if (fd < 0)
+        file_put(f);
+    return fd;
+}
+
+int sys_dup(int fd) {
+    int f;
+    int nfd;
+    f = fd_file(fd);
+    if (f < 0)
+        return -1;
+    nfd = fd_alloc(f);
+    if (nfd >= 0)
+        file_ref[f] = file_ref[f] + 1;
+    return nfd;
+}
+
 int sys_accept(int fd) {
     int f;
     f = fd_file(fd);
     if (f < 0 || file_type[f] != F_TCP)
         return -1;
-    if (tcp_state == TCP_LISTEN || tcp_state == TCP_SYN_RCVD)
+    if (tcp_state == TCP_LISTEN || tcp_state == TCP_SYN_RCVD
+        || tcp_state == TCP_ARP || tcp_state == TCP_SYN_SENT)
         return sys_block();
     if (tcp_state == TCP_ESTAB || tcp_state == TCP_CLOSE_WAIT)
         return 0;
@@ -181,10 +214,10 @@ int sys_bind(int port) {
 int sys_send(int fd, char *buf, int len) {
     int f;
     f = fd_file(fd);
+    if (f >= 0 && file_type[f] == F_TCP)
+        return sys_tcp_send(buf, len);
     if (f < 0 || file_type[f] != F_UDP)
         return -1;
-    if (f >= && file_tupe[f] == F_TCP)
-        return sys_tcp_send(buf, len);
     if (!user_ok((int)buf, len))
         return -1;
     return udp_send(file_sock[f], buf, len);
@@ -194,10 +227,10 @@ int sys_recv(int fd, char *buf, int len) {
     int f;
     int *frame;
     f = fd_file(fd);
-    if (f < 0 || file_type[f] != F_UDP)
-        return -1;
     if (f >= 0 && file_type[f] == F_TCP)
         return sys_tcp_recv(buf, len);
+    if (f < 0 || file_type[f] != F_UDP)
+        return -1;
 
     if (!user_ok((int)buf, len))
         return -1;
@@ -246,6 +279,10 @@ int on_syscall(int n, int a, int b, int c) {
         return sys_listen(a);
     if (n == SYS_ACCEPT)
         return sys_accept(a);
+    if (n == SYS_CONNECT)
+        return sys_connect(a, b);
+    if (n == SYS_DUP)
+        return sys_dup(a);
     kprintf("unknown syscall %d\n", n);
     return -1;
 }

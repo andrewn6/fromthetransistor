@@ -22,7 +22,7 @@
 #define LIB_PHYS 0x00140000
 #define LIB_PAGES 4 
 #define LIB_MAGIC 0x5542494C
-#define LIB_MAGIC 0x314E5944
+#define DYN_MAGIC 0x314E5944
 
 int lib_loaded;
 

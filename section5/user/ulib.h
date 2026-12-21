@@ -107,3 +107,23 @@ int listen(int port) {
 int accept(int fd) {
     return syscall(SYS_ACCEPT, fd, 0, 0);
 }
+
+int dup(int fd) {
+    return syscall(SYS_DUP, fd, 0, 0);
+}
+
+int ipaddr(int a, int b, int c, int d) {
+    return (a << 24) | (b << 16) | (c << 8) | d;
+}
+
+int connect(int ip, int port) {
+    int fd;
+    fd = syscall(SYS_CONNECT, ip, port, 0);
+    if (fd < 0)
+        return -1;
+    if (accept(fd) < 0) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}

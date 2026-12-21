@@ -4,7 +4,7 @@
 #define F_RAW 3
 
 #define F_FAT 2
-#define FAT_UDP 4 
+#define F_UDP 4 
 #define F_TCP 5 
 #define DISK_BASE 0x000C0000
 #define DISK_PAGES 64
@@ -37,7 +37,7 @@ void file_put(int f) {
     file_ref[f] = file_ref[f] - 1; 
     if (file_ref[f] == 0 && file_type[f] == F_UDP)
         udp_close(file_sock[f]);
-    if (file_Ref[f] == 0 && file_type[f] == F_TCP)
+    if (file_ref[f] == 0 && file_type[f] == F_TCP)
         tcp_close();
 }
 

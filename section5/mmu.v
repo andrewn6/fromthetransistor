@@ -122,7 +122,7 @@ module mmu (
     assign stall     = walk_now;
     // a faulting access is cancelled but still drives the bus, so point
     // it at the sram base: always real, and never a device register.
-    assign pa        = fault ? 32'h00010000 :
+    assign pa        = (fault || (en && !mem_req && !is_mmio)) ? 32'h00010000 :
                        (!en || is_mmio) ? va :
                        walk_now ? pte_addr : pa_translated;
     assign mem_wdata = cpu_wdata;

@@ -10,7 +10,9 @@
 #define NET_TCP 6
 #define TCP_FIN 1 
 #define TCP_SYN 2 
-#define TCP_PSHY 8 
+#define TCP_RST 4 
+#define TCP_PSH 8
+#define TCP_CLOSING 6
 #define TCP_ACK 16
 
 #define TCP_CLOSED 0 
@@ -21,6 +23,9 @@
 #define TCP_FIN_WAIT2 5
 #define TCP_CLOSE_WAIT 7
 #define TCP_LAST_ACK 8
+#define TCP_SYN_SENT 9
+#define TCP_ARP 10
+
 
 #define TCP_MSS 512
 #define TCP_RXMAX 1024 
@@ -28,6 +33,7 @@
 #define TCP_TRIES 8
 #define TCP_ISS 1000
 
+int tcp_eport;
 int tcp_state;
 int tcp_port;
 int tcp_rip;
@@ -99,6 +105,8 @@ int net_csum(char *p, int len) {
 
 void net_init() {
   int s;
+  tcp_state = TCP_CLOSED;
+  tcp_eport = 49152;
   net_mac[0] = 0x02;
   net_mac[1] = 0;
   net_mac[2] = 0;
@@ -110,6 +118,7 @@ void net_init() {
     udp_port[s] = 0;
   tcp_state = TCP_CLOSED;
 }
+
 
 // send net_tx. eth_send waits for the previous frame to finish first
 void net_send(int len) {
@@ -145,6 +154,9 @@ void net_ip_send(char *mac, int rip, int proto, int len) {
   put16(ip + 4, net_ip_id);
   net_ip_id++;
   put16(ip + 6, 0);
+  ip[8] = 64;
+  ip[9] = proto;
+  put16(ip + 10, 0);
   put32(ip + 12, NET_IP_ADDR);
   put32(ip + 16, rip);
   put16(ip + 10, net_csum(ip, 20));
@@ -154,6 +166,10 @@ void net_ip_send(char *mac, int rip, int proto, int len) {
 void net_arp() {
   char *a = net_rx + 14;
   char *r = net_tx + 14;
+  if (get16(a + 6) == 2 && get32(a + 24) == NET_IP_ADDR) {
+    tcp_arp_reply(get32(a + 14), a + 8);
+    return;
+  }
   if (get16(a + 6) != 1 || get32(a + 24) != NET_IP_ADDR)
       return;
   net_eth_reply(NET_ARP);
@@ -164,6 +180,26 @@ void net_arp() {
   net_copy(r + 18, a + 8, 10);
   net_send(14 + 28);
   net_handled++;
+}
+
+void net_arp_request(int ip) {
+  char *r = net_tx + 14;
+  int k;
+  for (k = 0; k < 6; k++)
+    net_tx[k] = 0xFF;
+  net_copy(net_tx + 6, net_mac, 6);
+  put16(net_tx + 12, NET_ARP);
+  put16(r, 1);
+  put16(r + 2, NET_IP);
+  r[4] = 6;
+  r[5] = 4;
+  put16(r + 6, 1);
+  net_copy(r + 8, net_mac, 6);
+  put32(r + 14, NET_IP_ADDR);
+  for (k = 18; k < 24; k++)
+    r[k] = 0;
+  put32(r + 24, ip);
+  net_send(14 + 28);
 }
 
 // udp checksum covers a 12 byte header (source ip, destination ip)
@@ -285,14 +321,14 @@ void tcp_queue(int flags, char *data, int len) {
   net_copy(tcp_tx, data, len);
   tcp_tx_len = len;
   tcp_tx_flags = flags;
-  tcdp_tx_seq = tcp_snd_nxt;
+  tcp_tx_seq = tcp_snd_nxt;
   tcp_snd_nxt = tcp_snd_nxt + len;
-  if (flags & (TCP_SYN | TCP_SIN))
-    tcp_snd_nxt = tcp_snd_nxt + 1;
+  if (flags & (TCP_SYN | TCP_FIN))
+    tcp_snd_nxt = tcp_snd_nxt + 1; 
   tcp_tx_busy = 1;
   tcp_tx_timer = TCP_RTO;
   tcp_tx_tries = 0;
-  tcp_out(flags, tcp_tx_eq, tcp_tx, len);
+  tcp_out(flags, tcp_tx_seq, tcp_tx, len);
 }
 
 void tcp_fin() {
@@ -317,8 +353,39 @@ int tcp_listen(int port) {
   return 0;
 }
 
+int tcp_connect(int ip, int port) {
+  if (tcp_state != TCP_CLOSED || port <= 0 || port > 0xFFFF)
+    return -1;
+  tcp_port = tcp_eport;
+  tcp_eport = tcp_eport + 1;
+  if (tcp_eport > 65535)
+    tcp_eport = 49152;
+  tcp_rip = ip;
+  tcp_rport = port;
+  tcp_rcv_nxt = 0;
+  tcp_rx_len = 0;
+  tcp_tx_busy = 0;
+  tcp_fin_pending = 0;
+  tcp_tx_timer = TCP_RTO;
+  tcp_tx_tries = 0;
+  tcp_state = TCP_ARP;
+  net_arp_request(ip);
+  return 0;
+}
+
+void tcp_arp_reply(int ip, char *mac) {
+  if (tcp_state != TCP_ARP || ip != tcp_rip)
+    return;
+  net_copy(tcp_rmac, mac, 6);
+  tcp_snd_nxt = TCP_ISS;
+  tcp_state = TCP_SYN_SENT;
+  tcp_queue(TCP_SYN, 0, 0);
+}
+
+
 void tcp_close() {
-  if (tcp_state == TCP_LISTEN || tcp_state == TCP_SYN_RCVD) {
+  if (tcp_state == TCP_LISTEN || tcp_state == TCP_SYN_RCVD
+      || tcp_state == TCP_ARP || tcp_state == TCP_SYN_SENT) {
     tcp_tx_busy = 0;
     tcp_state = TCP_CLOSED;
   } else if (tcp_tx_busy) {
@@ -361,6 +428,19 @@ int tcp_send(char *buf, int len) {
 }
 
 void tcp_timer() {
+  if (tcp_state == TCP_ARP) {
+    tcp_tx_timer = tcp_tx_timer - 1;
+    if (tcp_tx_timer > 0)
+      return;
+    tcp_tx_tries = tcp_tx_tries + 1;
+    if (tcp_tx_tries > TCP_TRIES) {
+      tcp_state = TCP_CLOSED;
+      return;
+    }
+    tcp_tx_timer = TCP_RTO;
+    net_arp_request(tcp_rip);
+    return;
+  }
   if (!tcp_tx_busy)
     return;
   tcp_tx_timer = tcp_tx_timer - 1;
@@ -375,6 +455,8 @@ void tcp_timer() {
       tcp_state = TCP_CLOSED;
     return;
   }
+  tcp_tx_timer = TCP_RTO;
+  tcp_out(tcp_tx_flags, tcp_tx_seq, tcp_tx, tcp_tx_len);
 }
 
 void net_tcp(char *ip, int hlen, int total) {
@@ -407,7 +489,7 @@ void net_tcp(char *ip, int hlen, int total) {
     net_copy(tcp_rmac, net_rx + 6, 6);
     tcp_rcv_nxt = seq + 1;
     tcp_snd_nxt = TCP_ISS;
-    tcp_state = TOP_SYN_RCVD;
+    tcp_state = TCP_SYN_RCVD;
     tcp_queue(TCP_SYN | TCP_ACK, 0, 0);
     return;
   }
@@ -417,6 +499,16 @@ void net_tcp(char *ip, int hlen, int total) {
   if (flags & TCP_RST) {
     tcp_tx_busy = 0;
     tcp_state = TCP_CLOSED;
+    return;
+  }
+
+  if (tcp_state == TCP_SYN_SENT) {
+    if ((flags & (TCP_SYN | TCP_ACK)) != (TCP_SYN | TCP_ACK) || ack != tcp_snd_nxt)
+        return;
+    tcp_tx_busy = 0;
+    tcp_rcv_nxt = seq + 1;
+    tcp_state = TCP_ESTAB;
+    tcp_out(TCP_ACK, tcp_snd_nxt, 0, 0);
     return;
   }
 

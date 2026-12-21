@@ -292,8 +292,8 @@ __modsi3:
 
 BUILD_DIR = os.path.join(HERE, "build")
 
-def labels(asm):
-    return re.findall(r"\s*([A-Za-z_]\w*):", asm, re.M)
+def labels(asm):    
+    return re.findall(r"^\s*([A-Za-z_]\w*):", asm, re.M)
 
 def lib_body(path=LIBU_SRC):
     with open(path) as f:
@@ -304,7 +304,7 @@ def name_table(label, names):
     for n in names:
         if len(n) > 15:
             raise SystemExit(f"build: {n!r} is too long for the link table (15 chars)")
-        out += ['f .asciz "{}"', f" .zero {15 - len(n)}", f". .word {n}"]
+        out += [f'    .asciz "{n}"', f"    .zero {15 - len(n)}", f"    .word {n}"]
     return "\n".join(out) + "\n"
 
 def lib_text(path):

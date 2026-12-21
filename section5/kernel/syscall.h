@@ -17,6 +17,8 @@
 #define SYS_RECV 17
 #define SYS_LISTEN 18
 #define SYS_ACCEPT 19
+#define SYS_CONNECT 20
+#define SYS_DUP 21 
 #define STDIN 0 
 #define STDOUT 1 
 #define STDERR 2
