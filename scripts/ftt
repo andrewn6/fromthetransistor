@@ -71,7 +71,7 @@ build_kernel() {
         cp "$BUILD/$p.bin" "$BUILD/disk/$p"
         files+=("$BUILD/disk/$p")
     done
-    for p in udptest tcptest dynhello conntest telnetd; do
+    for p in udptest tcptest dynhello conntest telnetd web; do
         build --dyn "../section6/user/$p.c" "$p.elf"
         cp "$BUILD/$p.bin" "$BUILD/disk/$p"
         files+=("$BUILD/disk/$p")
@@ -88,7 +88,7 @@ cmd_kernel() {
 
     "$SIM" "$BUILD/kernel.bin" 0x10054 --uart hello "$cycle" --sd "$BUILD/sd.img" \
        --send "$BUILD/hello.bin" --net tel \
-       --sh "ls;echo hi there;cat hello.txt;nope;hello.txt;recv got;got;udptest;tcptest;dynhello;conntest;ls;exit;echo from init;telnetd;exit"
+       --sh "ls;echo hi there;cat hello.txt;nope;hello.txt;recv got;got;udptest;tcptest;dynhello;conntest;web 10.0.0.1/index.html;ls;exit;echo from init;telnetd;exit"
 }
 
 cmd_run() {

@@ -368,7 +368,8 @@ struct NetPeer {
                                  // (udp: 4 send datagram, 5 wait echo, 6 done)
                                  // (tcp: 7 the tcp exchange, 8 done)
                                  // (tel: 9 wait for the kernel's arp request, 10 echo server
-                                 //  on port 7 for conntest, 11 telnet client to port 23, 12 done)
+                                 //  on port 7 for conntest, 11 web server on port 80, then
+                                 //  telnet client to port 23, 12 done)
   int fails = 0;
   uint8_t me[6] = {2, 0, 0, 0, 0, 1};
   uint8_t them[6] = {0};         // learned from the arp reply
@@ -396,6 +397,11 @@ struct NetPeer {
   int r_syn_at = 0;
   int r_step = 0;                // 0 wait for the prompt, 1 sent "echo hi", 2 sent "exit"
   std::string r_got;             // everything the remote shell printed
+  int h_kport = 0;               // web: the kernel's port, we serve http on 80
+  uint32_t h_snd = 8000, h_rcv = 0;
+  std::string h_req, h_reply;
+  size_t h_off = 0;              // bytes of h_reply sent so far
+  bool h_fin_sent = false, h_done = false;
   // tcp frames waiting to go. the kernel polls one frame a tick (50k cycles),
   // so they're spaced well apart or the mac would drop the second
   std::deque<std::vector<uint8_t>> out;
@@ -651,6 +657,82 @@ struct NetPeer {
     }
   }
 
+  // bigger than one segment and than the kernel's 1024 byte rx buffer
+  static std::string http_page() {
+    std::string body = "<html><head><title>the sim peer</title></head>\n<body>\n<h1>hello web</h1>\n";
+    for (int i = 1; i <= 16; i++)
+      body += "<p>line " + std::to_string(i) + " of a page that doesn't fit in one segment &amp; keeps going</p>\n";
+    body += "<a href=\"/two.html\">next page</a>\n</body></html>\n";
+    return "HTTP/1.0 200 OK\r\nContent-Type: text/html\r\nContent-Length: "
+         + std::to_string(body.size()) + "\r\n\r\n" + body;
+  }
+
+  // web connects to us: take the request, send the page one segment at a
+  // time, never more than the kernel's window, then close first
+  void got_http(const uint8_t* b, size_t n, uint32_t fcs) {
+    int kport, flags, len;
+    uint32_t seq, ack;
+    const uint8_t* d = tcp_in(b, n, fcs, 80, kport, flags, seq, ack, len);
+    if (!d) return;
+    if ((flags & SYN) && !(flags & ACK)) {
+      if (!h_kport) {
+        check("web syn", len == 0);
+        h_kport = kport;
+        h_rcv = seq + 1;
+      }
+      tcp_seg2(80, h_kport, SYN | ACK, h_snd, h_rcv, 0, 0);
+      return;
+    }
+    if (kport != h_kport || !(flags & ACK)) {
+      check("web segment", false);
+      return;
+    }
+    if (h_snd == 8000 && ack == 8001) h_snd = 8001;
+
+    if (len > 0) {
+      bool fresh = seq == h_rcv;
+      if (fresh) {
+        h_req.append((const char*)d, len);
+        h_rcv += len;
+      }
+      bool whole = h_req.size() >= 4 && h_req.compare(h_req.size() - 4, 4, "\r\n\r\n") == 0;
+      if (!fresh || !whole) {
+        tcp_seg2(80, h_kport, ACK, h_snd, h_rcv, 0, 0);
+        return;
+      }
+      check("web request", h_req.find("GET /index.html HTTP/1.0\r\n") == 0
+            && h_req.find("\r\nHost: 10.0.0.1\r\n") != std::string::npos);
+      h_reply = http_page();
+    }
+
+    if (!h_reply.empty() && !h_fin_sent && ack == h_snd) {
+      size_t k = h_reply.size() - h_off;
+      size_t win = get16(b + 48);
+      if (k == 0) {
+        check("web page acked", true);
+        tcp_seg2(80, h_kport, ACK | FIN, h_snd, h_rcv, 0, 0);
+        h_snd += 1;
+        h_fin_sent = true;
+        return;
+      }
+      if (k > 512) k = 512;
+      if (k > win) k = win;
+      if (k == 0) return;        // window shut, the kernel acks again once web reads
+      tcp_seg2(80, h_kport, ACK | PSH, h_snd, h_rcv, h_reply.data() + h_off, k);
+      h_snd += k;
+      h_off += k;
+      return;
+    }
+    if ((flags & FIN) && h_fin_sent) {
+      if (!h_done) {
+        check("web fin from the kernel", seq == h_rcv && ack == h_snd);
+        h_rcv += 1;
+        h_done = true;
+      }
+      tcp_seg2(80, h_kport, ACK, h_snd, h_rcv, 0, 0);
+    }
+  }
+
   // the telnet client: wait for the prompt, run a command, then exit
   void got_remote(const uint8_t* b, size_t n, uint32_t fcs) {
     int kport, flags, len;
@@ -766,6 +848,8 @@ struct NetPeer {
       got_arp_request(b, n, fcs);
     } else if (stage == 10) {
       got_conn(b, n, fcs);
+    } else if (stage == 11 && n >= 54 && get16(b + 36) == 80) {
+      got_http(b, n, fcs);
     } else if (stage == 11) {
       got_remote(b, n, fcs);
     } else {
@@ -786,8 +870,8 @@ struct NetPeer {
       t_syn_at = phy.tick;
     }
     if (tel && stage == 8 && out.empty()) stage = 9;
-    // the syn to port 23 is resent until telnetd listens
-    if (stage == 11 && !r_synack && out.empty() && phy.tick - r_syn_at > 2000000) {
+    // the syn to port 23 waits for web, then is resent until telnetd listens
+    if (stage == 11 && h_done && !r_synack && out.empty() && phy.tick - r_syn_at > 2000000) {
       tcp_seg2(6001, 23, SYN, 9000, 0, 0, 0);
       r_syn_at = phy.tick;
     }
