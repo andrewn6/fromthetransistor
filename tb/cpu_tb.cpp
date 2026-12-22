@@ -367,6 +367,8 @@ struct NetPeer {
   int stage = 0;                 // 0 send arp, 1 wait reply, 2 send ping, 3 wait reply, 4 done
                                  // (udp: 4 send datagram, 5 wait echo, 6 done)
                                  // (tcp: 7 the tcp exchange, 8 done)
+                                 // (tel: 9 wait for the kernel's arp request, 10 echo server
+                                 //  on port 7 for conntest, 11 telnet client to port 23, 12 done)
   int fails = 0;
   uint8_t me[6] = {2, 0, 0, 0, 0, 1};
   uint8_t them[6] = {0};         // learned from the arp reply
@@ -384,6 +386,16 @@ struct NetPeer {
   bool t_synack = false, t_data_acked = false, t_fin_sent = false, t_fin_acked = false;
   int t_echoes = 0;              // the first echo is ignored, so the kernel has to resend it
   int t_syn_at = 0;              // the syn is resent every 2m ticks until the kernel listens
+  bool tel = false;              // --net tel: tcp, then connect and telnetd
+  int c_kport = 0;               // conntest: the kernel's port, picked by connect
+  uint32_t c_snd = 7000, c_rcv = 0;
+  bool c_fin_sent = false;
+  std::string c_got;             // what conntest sent us
+  uint32_t r_snd = 9000, r_rcv = 0;  // telnet client: our port 6001, the kernel's 23
+  bool r_synack = false, r_fin_sent = false;
+  int r_syn_at = 0;
+  int r_step = 0;                // 0 wait for the prompt, 1 sent "echo hi", 2 sent "exit"
+  std::string r_got;             // everything the remote shell printed
   // tcp frames waiting to go. the kernel polls one frame a tick (50k cycles),
   // so they're spaced well apart or the mac would drop the second
   std::deque<std::vector<uint8_t>> out;
@@ -453,6 +465,10 @@ struct NetPeer {
 
   // a segment from our port 6000 to the kernel's port 7, queued in out
   void tcp_seg(int flags, uint32_t seq, const char* data, int n) {
+    tcp_seg2(6000, 7, flags, seq, (flags & ACK) ? t_rcv : 0, data, n);
+  }
+  void tcp_seg2(int sport, int dport, int flags, uint32_t seq, uint32_t ackno,
+                const char* data, int n) {
     std::vector<uint8_t> v(14 + 40 + n);
     uint8_t* b = v.data();
     uint8_t* ip = b + 14;
@@ -462,8 +478,8 @@ struct NetPeer {
     put16(ip + 4, 3); put16(ip + 6, 0); ip[8] = 64; ip[9] = 6;
     put16(ip + 10, 0); memcpy(ip + 12, my_ip, 4); memcpy(ip + 16, their_ip, 4);
     put16(ip + 10, csum(ip, 20));
-    put16(t, 6000); put16(t + 2, 7);
-    put32(t + 4, seq); put32(t + 8, (flags & ACK) ? t_rcv : 0);
+    put16(t, sport); put16(t + 2, dport);
+    put32(t + 4, seq); put32(t + 8, ackno);
     t[12] = 5 << 4; t[13] = flags; put16(t + 14, 4096);
     put16(t + 16, 0); put16(t + 18, 0);
     if (n) memcpy(t + 20, data, n);
@@ -543,6 +559,152 @@ struct NetPeer {
     }
   }
 
+  // who-has from the kernel (connect): answer with our mac
+  void got_arp_request(const uint8_t* b, size_t n, uint32_t fcs) {
+    check("arp request from connect", fcs == fcs32(b, n) && n >= 60
+          && !memcmp(b, "\xff\xff\xff\xff\xff\xff", 6) && !memcmp(b + 6, them, 6)
+          && get16(b + 20) == 1 && !memcmp(b + 22, them, 6)
+          && !memcmp(b + 28, their_ip, 4) && !memcmp(b + 38, my_ip, 4));
+    std::vector<uint8_t> v(42);
+    uint8_t* r = v.data();
+    memcpy(r, them, 6); memcpy(r + 6, me, 6); put16(r + 12, 0x0806);
+    put16(r + 14, 1); put16(r + 16, 0x0800); r[18] = 6; r[19] = 4;
+    put16(r + 20, 2);                            // reply
+    memcpy(r + 22, me, 6); memcpy(r + 28, my_ip, 4);
+    memcpy(r + 32, them, 6); memcpy(r + 38, their_ip, 4);
+    out.push_back(v);
+    if (stage == 9) stage = 10;
+  }
+
+  // a tcp frame from the kernel to our port lport: checks it, hands back the
+  // header fields and the data, or null if it's broken
+  const uint8_t* tcp_in(const uint8_t* b, size_t n, uint32_t fcs, int lport, int& kport,
+                        int& flags, uint32_t& seq, uint32_t& ack, int& len) {
+    const uint8_t* ip = b + 14;
+    const uint8_t* t = ip + 20;
+    if (!(fcs == fcs32(b, n) && n >= 54 && get16(b + 12) == 0x0800
+          && !memcmp(b, me, 6) && !memcmp(b + 6, them, 6)
+          && ip[9] == 6 && csum(ip, 20) == 0
+          && !memcmp(ip + 12, their_ip, 4) && !memcmp(ip + 16, my_ip, 4))) {
+      check("tcp frame from the kernel", false);
+      return nullptr;
+    }
+    int seglen = get16(ip + 2) - 20;
+    int thl = (t[12] >> 4) * 4;
+    len = seglen - thl;
+    flags = t[13];
+    seq = get32(t + 4);
+    ack = get32(t + 8);
+    kport = get16(t);
+    if (!(get16(t + 2) == lport && thl == 20 && len >= 0
+          && pcsum(ip, t, seglen, 6) == 0 && !(flags & RST))) {
+      check("tcp header from the kernel", false);
+      return nullptr;
+    }
+    return t + 20;
+  }
+
+  // conntest connects to us: echo server on port 7, the kernel closes first
+  void got_conn(const uint8_t* b, size_t n, uint32_t fcs) {
+    int kport, flags, len;
+    uint32_t seq, ack;
+    const uint8_t* d = tcp_in(b, n, fcs, 7, kport, flags, seq, ack, len);
+    if (!d) return;
+    if ((flags & SYN) && !(flags & ACK)) {
+      if (!c_kport) {
+        check("connect syn", kport >= 49152 && len == 0);
+        c_kport = kport;
+        c_rcv = seq + 1;
+      }
+      tcp_seg2(7, c_kport, SYN | ACK, c_snd, c_rcv, 0, 0);   // resent syns get it again
+      return;
+    }
+    if (kport != c_kport || !(flags & ACK)) {
+      check("connect segment", false);
+      return;
+    }
+    if (c_snd == 7000 && ack == 7001) c_snd = 7001;          // our syn-ack was taken
+    if (len > 0) {
+      if (seq == c_rcv) {
+        c_got.append((const char*)d, len);
+        c_rcv += len;
+        check("connect data", c_got == "hello peer");
+        tcp_seg2(7, c_kport, ACK | PSH, c_snd, c_rcv, (const char*)d, len);   // the echo acks it
+        c_snd += len;
+      } else {
+        tcp_seg2(7, c_kport, ACK, c_snd, c_rcv, 0, 0);
+      }
+      return;
+    }
+    if ((flags & FIN) && !c_fin_sent) {
+      check("connect fin from the kernel", seq == c_rcv && ack == c_snd);
+      c_rcv += 1;
+      tcp_seg2(7, c_kport, ACK | FIN, c_snd, c_rcv, 0, 0);
+      c_snd += 1;
+      c_fin_sent = true;
+      return;
+    }
+    if (c_fin_sent && ack == c_snd) {
+      check("connect closed", true);
+      stage = 11;
+      r_syn_at = -2000001;
+    }
+  }
+
+  // the telnet client: wait for the prompt, run a command, then exit
+  void got_remote(const uint8_t* b, size_t n, uint32_t fcs) {
+    int kport, flags, len;
+    uint32_t seq, ack;
+    const uint8_t* d = tcp_in(b, n, fcs, 6001, kport, flags, seq, ack, len);
+    if (!d) return;
+    if (kport != 23 || !(flags & ACK)) {
+      check("telnet segment", false);
+      return;
+    }
+    if (flags & SYN) {
+      if (!r_synack) {
+        check("telnet syn-ack", ack == 9001 && len == 0);
+        r_synack = true;
+        r_rcv = seq + 1;
+        r_snd = 9001;
+      }
+      tcp_seg2(6001, 23, ACK, r_snd, r_rcv, 0, 0);
+      return;
+    }
+    if (len > 0) {
+      if (seq != r_rcv) {                        // a resend we already have
+        tcp_seg2(6001, 23, ACK, r_snd, r_rcv, 0, 0);
+        return;
+      }
+      r_got.append((const char*)d, len);
+      r_rcv += len;
+      const char* cmd = nullptr;
+      if (r_step == 0 && r_got == "$ ") { cmd = "echo hi\r\n"; r_step = 1; }
+      else if (r_step == 1 && r_got == "$ hi\n$ ") { cmd = "exit\r\n"; r_step = 2; }
+      if (cmd) {
+        printf("peer: telnet sends %s\n", r_step == 1 ? "\"echo hi\"" : "\"exit\"");
+        tcp_seg2(6001, 23, ACK | PSH, r_snd, r_rcv, cmd, strlen(cmd));
+        r_snd += strlen(cmd);
+      } else {
+        tcp_seg2(6001, 23, ACK, r_snd, r_rcv, 0, 0);
+      }
+      return;
+    }
+    if ((flags & FIN) && !r_fin_sent) {
+      check("telnet session", r_step == 2 && r_got == "$ hi\n$ ");
+      check("telnet fin from the kernel", seq == r_rcv && ack == r_snd);
+      r_rcv += 1;
+      tcp_seg2(6001, 23, ACK | FIN, r_snd, r_rcv, 0, 0);
+      r_snd += 1;
+      r_fin_sent = true;
+      return;
+    }
+    if (r_fin_sent && ack == r_snd) {
+      check("telnet closed", true);
+      stage = 12;
+    }
+  }
+
   void send_udp(PhyLoopback& phy) {
     int n = strlen(udp_msg);
     uint8_t b[14 + 28 + 64];
@@ -600,6 +762,12 @@ struct NetPeer {
       stage = 6;
     } else if (stage == 7) {
       got_tcp(b, n, fcs);
+    } else if (stage >= 9 && n >= 42 && get16(b + 12) == 0x0806 && get16(b + 20) == 1) {
+      got_arp_request(b, n, fcs);
+    } else if (stage == 10) {
+      got_conn(b, n, fcs);
+    } else if (stage == 11) {
+      got_remote(b, n, fcs);
     } else {
       printf("peer: unexpected frame, %zu bytes FAIL\n", n);
       fails++;
@@ -616,6 +784,12 @@ struct NetPeer {
     if (stage == 7 && !t_synack && out.empty() && phy.tick - t_syn_at > 2000000) {
       tcp_seg(SYN, t_iss, 0, 0);
       t_syn_at = phy.tick;
+    }
+    if (tel && stage == 8 && out.empty()) stage = 9;
+    // the syn to port 23 is resent until telnetd listens
+    if (stage == 11 && !r_synack && out.empty() && phy.tick - r_syn_at > 2000000) {
+      tcp_seg2(6001, 23, SYN, 9000, 0, 0, 0);
+      r_syn_at = phy.tick;
     }
     // the final ack goes out after stage 8 too
     if (!out.empty() && !phy.injecting && phy.tick - last_tx > 120000) {
@@ -785,7 +959,7 @@ int main(int argc, char** argv) {
   bool uart_mode = (argc == 5 || argc == 6) && strcmp(argv[3], "--uart") == 0;
   bool eth_mode = argc == 5 && strcmp(argv[3], "--eth") == 0;
   if (argc != 3 && !uart_mode && !eth_mode) {
-    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject | --rom] [--disk img] [--sd img] [--sd-fault init|read|write|none] [--net ping|udp|tcp] [--sh cmds] [--send file]\n");
+    printf("usage: cpu_sim image.bin entry [--uart text [start_cycle] | --eth inject | --rom] [--disk img] [--sd img] [--sd-fault init|read|write|none] [--net ping|udp|tcp|tel] [--sh cmds] [--send file]\n");
     return 1;
   }
 
@@ -854,8 +1028,9 @@ int main(int argc, char** argv) {
   BootHost host;
   NetPeer peer;
   phy.loop = net.empty();
-  peer.udp = net == "udp" || net == "tcp";
-  peer.tcp = net == "tcp";
+  peer.udp = net == "udp" || net == "tcp" || net == "tel";
+  peer.tcp = net == "tcp" || net == "tel";
+  peer.tel = net == "tel";
 
   if (eth_mode) {
     // the image to download: writes 42 to results[0], copies the mmu
@@ -989,7 +1164,7 @@ int main(int argc, char** argv) {
   }
   printf("halted on svc after %llu cycles\n", (unsigned long long)cycles);
   if (!net.empty()) {
-    int want = peer.tcp ? 8 : peer.udp ? 6 : 4;
+    int want = peer.tel ? 12 : peer.tcp ? 8 : peer.udp ? 6 : 4;
     if (peer.stage != want) {
       printf("peer: FAIL, stopped at stage %d\n", peer.stage);
       peer.fails++;

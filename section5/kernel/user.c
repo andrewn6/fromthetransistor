@@ -164,14 +164,14 @@ void user_main() {
         execv("ls", "");
         exit(99);
     }
-    if (wait(&status) != pid || status != 12)
+    if (wait(&status) != pid || status != 14)
         bad = 1;
     // rm: gone from ls, and a second rm fails
     if (spawn("rm", "new.txt") != 0)
         bad = 1;
     if (spawn("rm", "new.txt") != 1)
         bad = 1;
-    if (spawn("ls", "") != 11)
+    if (spawn("ls", "") != 13)
         bad = 1;
     if (spawn("sh", "") != 0)
         bad = 1;

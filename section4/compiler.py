@@ -225,7 +225,7 @@ PUNCT = "(){}[];,."
 
 def esc(c: str) -> str:
     # convert an escape code into the actual character
-    return {"n": "\n", "t": "\t", "0": "\0", "\\": "\\", "'": "'", '"': '"'}.get(c, c)
+    return {"n": "\n", "r": "\r", "t": "\t", "0": "\0", "\\": "\\", "'": "'", '"': '"'}.get(c, c)
 
 DEFINES: dict = {}
 
