@@ -18,7 +18,7 @@ int main(char *arg) {
     dup(fd);
     close(STDOUT);
     dup(fd);
-    closeS(STDERR);
+    close(STDERR);
     dup(fd);
     close(fd);
     execv("sh", "");
