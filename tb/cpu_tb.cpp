@@ -178,7 +178,7 @@ struct TxDecoder {
   int count = 0, bit = 0;
   uint8_t byte = 0;
   uint8_t last = 0;
-  bool prompt = false;   // set when "$ " goes by
+  bool prompt = false;   // set when "$ " or "web> " goes by
   int got = -1;          // last byte off the wire, -1 once handled
   std::string text;      // everything printed so far
 
@@ -206,6 +206,8 @@ struct TxDecoder {
           fflush(stdout);
         }
         if (last == '$' && byte == ' ') prompt = true;
+        if (byte == ' ' && text.size() >= 5 && text.compare(text.size() - 5, 5, "web> ") == 0)
+          prompt = true;
         last = byte;
       }
       busy = false;
@@ -403,7 +405,9 @@ struct NetPeer {
   uint32_t h_snd = 8000, h_rcv = 0;
   std::string h_req, h_reply;
   size_t h_off = 0;              // bytes of h_reply sent so far
-  bool h_fin_sent = false, h_done = false;
+  bool h_fin_sent = false, h_closed = false;
+  size_t h_pages = 0;            // pages served, h_done after the last of http_paths
+  bool h_done = false;
   // tcp frames waiting to go. the kernel polls one frame a tick (50k cycles),
   // so they're spaced well apart or the mac would drop the second
   std::deque<std::vector<uint8_t>> out;
@@ -674,9 +678,22 @@ a &quot;quoted&quot; word,<br>then a line&nbsp;break &#38; more
 )html";
     for (int i = 1; i <= 8; i++)
       body += "<p>line " + std::to_string(i) + " of a page that doesn't fit in one segment &amp; keeps going</p>\n";
-    body += "<a title=\"a > b\" href=\"/two.html\">next page</a>\n</body></html>\n";
-    return "HTTP/1.0 200 OK\r\nContent-Type: text/html\r\nContent-Length: "
-         + std::to_string(body.size()) + "\r\n\r\n" + body;
+    return body + "<a title=\"a > b\" href=\"/two.html\">next page</a>\n</body></html>\n";
+  }
+
+  // a relative link, an anchor that isn't a link, and one web can't follow
+  static std::string http_two() {
+    return R"html(<html><head><title>page two</title></head>
+<body><p>You followed a link. <A HREF='index.html#top'>Back to the start</A> or an
+<a name="here">anchor</a>, or <a class="x" href="https://10.0.0.1/">a secure page</a>.</p>
+</body></html>
+)html";
+  }
+
+  // the pages ftt kernel asks for: 1, 1 (relative), then b
+  static const std::vector<std::string>& http_paths() {
+    static const std::vector<std::string> p = {"/index.html", "/two.html", "/index.html", "/two.html"};
+    return p;
   }
 
   // what web should print for http_page, wrapped at 78 columns
@@ -697,7 +714,26 @@ then a line break & more
 )text";
     for (int i = 1; i <= 8; i++)
       t += "line " + std::to_string(i) + " of a page that doesn't fit in one segment & keeps going\n\n";
-    return t + "next page\n";
+    return t + "next page[1]\n";
+  }
+  static std::string http_two_text() {
+    return "page two\n\nYou followed a link. Back to the start[1] or an anchor, or a secure page[2].\n";
+  }
+
+  // everything web prints, in order: 1, 9 (no such link), 2 (https), 1, b
+  static bool web_session(const std::string& text) {
+    const std::string want[] = {http_text(), http_two_text(), "web: type a link number",
+                                "web: can't follow that link", http_text(), http_two_text()};
+    size_t at = 0;
+    for (const std::string& w : want) {
+      at = text.find(w, at);
+      if (at == std::string::npos) {
+        printf("peer: web never printed (or not in this order):\n%s\n", w.c_str());
+        return false;
+      }
+      at += w.size();
+    }
+    return true;
   }
 
   // web connects to us: take the request, send the page one segment at a
@@ -708,10 +744,15 @@ then a line break & more
     const uint8_t* d = tcp_in(b, n, fcs, 80, kport, flags, seq, ack, len);
     if (!d) return;
     if ((flags & SYN) && !(flags & ACK)) {
-      if (!h_kport) {
-        check("web syn", len == 0);
+      if (kport != h_kport) {      // a new connection for every page
+        check("web syn", len == 0 && (h_closed || !h_kport));
         h_kport = kport;
         h_rcv = seq + 1;
+        h_snd = 8000;
+        h_req.clear();
+        h_reply.clear();
+        h_off = 0;
+        h_fin_sent = h_closed = false;
       }
       tcp_seg2(80, h_kport, SYN | ACK, h_snd, h_rcv, 0, 0);
       return;
@@ -733,9 +774,13 @@ then a line break & more
         tcp_seg2(80, h_kport, ACK, h_snd, h_rcv, 0, 0);
         return;
       }
-      check("web request", h_req.find("GET /index.html HTTP/1.0\r\n") == 0
+      std::string path = h_pages < http_paths().size() ? http_paths()[h_pages] : "/";
+      printf("peer: web wants %s", h_req.substr(0, h_req.find('\n') + 1).c_str());
+      check("web request", h_req.find("GET " + path + " HTTP/1.0\r\n") == 0
             && h_req.find("\r\nHost: 10.0.0.1\r\n") != std::string::npos);
-      h_reply = http_page();
+      std::string body = path == "/two.html" ? http_two() : http_page();
+      h_reply = "HTTP/1.0 200 OK\r\nContent-Type: text/html\r\nContent-Length: "
+              + std::to_string(body.size()) + "\r\n\r\n" + body;
     }
 
     if (!h_reply.empty() && !h_fin_sent && ack == h_snd) {
@@ -757,10 +802,11 @@ then a line break & more
       return;
     }
     if ((flags & FIN) && h_fin_sent) {
-      if (!h_done) {
+      if (!h_closed) {
         check("web fin from the kernel", seq == h_rcv && ack == h_snd);
         h_rcv += 1;
-        h_done = true;
+        h_closed = true;
+        if (++h_pages == http_paths().size()) h_done = true;
       }
       tcp_seg2(80, h_kport, ACK, h_snd, h_rcv, 0, 0);
     }
@@ -1287,8 +1333,7 @@ int main(int argc, char** argv) {
       peer.fails++;
     }
     if (peer.tel)
-      peer.check("web text", txd.text.find("\n" + NetPeer::http_text()) != std::string::npos
-                 || txd.text.find("$ " + NetPeer::http_text()) != std::string::npos);
+      peer.check("web text", NetPeer::web_session(txd.text));
     printf("peer: %s\n", peer.fails ? "FAIL" : "NET OK");
   }
 

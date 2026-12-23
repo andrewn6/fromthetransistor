@@ -2,6 +2,10 @@
 
 #define PAGE_MAX 8192
 #define COLS 78
+#define PATH_MAX 128
+#define LINK_MAX 64 
+#define HIST_MAX 8
+#define URL_MAX 160
 
 char page[8192];
 int page_len;
@@ -9,7 +13,7 @@ char req[256];
 int req_len;
 
 char host[32];
-char path[32];
+char path[128];
 int addr;
 int port;
 int pos;
@@ -23,6 +27,16 @@ int gap;
 int started;
 char tag[12];
 int closing;
+
+int href_at;
+int link_at[64];
+int link_count;
+int in_link;
+
+char href[128];
+char hist[1280];
+int hist_count;
+char line[64];
 
 void out_flush() {
     write(STDOUT, out, out_len);
@@ -90,12 +104,38 @@ int tag_is(char *name) {
     return name[i] == tag[i];
 }
 
+void find_href(int i, int end) {
+    int quote;
+    quote = 0;
+    while (i < end) {
+        if (quote) {
+            if (page[i] == quote)
+                quote = 0;
+        } else if (page[i] == '"' || page[i] == '\'') {
+            quote = page[i];
+        } else if (page[i] <= ' ' && lower(page[i + 1]) == 'h' && lower(page[i + 2]) == 'r'
+                   && lower(page[i + 3]) == 'e' && lower(page[i + 4]) == 'f'
+                   && (page[i + 5] == '=' || page[i + 5] == ' ')) {
+            i = i + 5;
+            while (i < end && (page[i] == '=' || page[i] <= ' '))
+                i++;
+            if (page[i] == '"' || page[i] == '\'')
+                i++;
+            href_at = i;
+            return;
+        }
+        i++;
+    }
+}
+
 int read_tag(int i) {
     int n;
     int quote;
+    int start;
 
     tag[0] = 0;
     closing = 0;
+    href_at = 0;
     if (starts(page + i, "<!--")) {
         while (i < page_len && !starts(page + i, "-->"))
             i++;
@@ -115,6 +155,7 @@ int read_tag(int i) {
         i++;
     }
     tag[n] = 0;
+    start = i;
 
     quote = 0;
     while (i < page_len && (quote || page[i] != '>')) {
@@ -126,6 +167,8 @@ int read_tag(int i) {
         }
         i++;
     }
+    if (!closing && tag_is("a"))
+        find_href(start, i);
     return i + 1;
 }
 
@@ -147,6 +190,18 @@ int skip_raw(int i) {
     return i;
 }
 
+
+void link_end() {
+    if (!in_link)
+        return;
+    word_char('[');
+    if (link_count > 9)
+        word_char('0' + link_count / 10);
+    word_char('0' + link_count % 10);
+    word_char(']');
+    in_link = 0;
+}
+
 void do_tag() {
     if (tag_is("br")) {
         word_end();
@@ -166,6 +221,13 @@ void do_tag() {
        block(1);
     } else if (tag_is("td") || tag_is("th")) {
         word_end();
+    } else if (tag_is("a")) {
+        link_end();
+        if (href_at && link_count < LINK_MAX) {
+            link_at[link_count] = href_at;
+            link_count++;
+            in_link = 1;
+        }
     }
 }
 
@@ -214,6 +276,8 @@ void render(int i) {
     col = 0;
     gap = 0;
     started = 0;
+    link_count = 0;
+    in_link = 0;
     while (i < page_len) {
         c = page[i];
         if (c == '<') {
@@ -302,7 +366,7 @@ int parse_url(char *s) {
     }
 
     n = 0;
-    for (i = start; i < pos; i++) {
+    for (i = start; i < pos && n < 31; i++) {
         host[n] = s[i];
         n++;
     }
@@ -315,7 +379,7 @@ int parse_url(char *s) {
     if (s[pos] != '/')
         return 0;
     n = 0;
-    while (s[pos]) {
+    while (s[pos] && n < PATH_MAX - 1) {
         path[n] = s[pos];
         n++;
         pos++;
@@ -408,37 +472,147 @@ void show(char *s, int len) {
     }
 }
 
+void copy_href(int n) {
+    int i;
+    int k;
+    i = link_at[n];
+    k = 0;
+     while (k < PATH_MAX - 1 && page[i] > ' ' && page[i] != '"' && page[i] != '\''
+           && page[i] != '>' && page[i] != '#') {
 
-int main(char *arg) {
+        href[k] = page[i];
+        k++;
+        if (starts(page + i, "&amp;"))
+            i = i + 5;
+        else 
+            i++;
+    }
+    href[k] = 0;
+}
+int resolve() {
+    int i;
+    int n;
+
+    if (href[0] == 0)
+        return 0;
+    if (starts(href, "http://"))
+        return parse_url(href);
+    if (starts(href, "//"))
+        return parse_url(href + 2);
+
+    for (i = 0; href[i] && href[i] != '/'; i++)
+        if (href[i] == ':')
+            return 0;
+
+    n = 0;
+    if (href[0] != '/') {
+        for (i = 0; path[i]; i++)
+            if (path[i] == '/')
+                n = i + 1;
+    }
+    for (i = 0; href[i] && n < PATH_MAX - 1; i++) {
+        path[n] = href[i];
+        n++;
+    }
+    path[n] = 0;
+    return 1;
+}
+
+void hist_push() {
+    int i;
+    int n;
+
+    if (hist_count == HIST_MAX) {
+        for (i = 0; i < (HIST_MAX - 1) * URL_MAX; i++)
+            hist[i] = hist[i + URL_MAX];
+        hist_count--;
+    }
+    n = hist_count * URL_MAX;
+    for (i = 0; host[i]; i++) {
+        hist[n] = host[i];
+        n++;
+    }
+    for (i = 0; path[i]; i++) {
+        hist[n] = path[i];
+        n++;
+    }
+    hist[n] = 0;
+    hist_count++;
+}
+
+int hist_pop() {
+    if (hist_count == 0)
+        return 0;
+    hist_count--;
+    return parse_url(hist + hist_count * URL_MAX);
+}
+
+int go() {
     int body;
     int status;
 
-
-    if (!parse_url(arg)) {
-            print("usage: web 10.0.0.1[:port][/path]\n");
-            return 1;
-    }
+    link_count = 0;
     if (!fetch())
-            return 1;
-
+        return 0;
     body = body_start();
     if (!starts(page, "HTTP/1.") || body < 0) {
         print("web: not an http reply\n");
-            return 1;
+        return 0;
     }
     pos = 9;
     status = number(page);
 
     if (is_html(body))
         render(body);
-    else
+    else 
         show(page + body, page_len - body);
     print("\nweb: status ");
     printn(status);
     print(", ");
     printn(page_len - body);
     print(" bytes\n");
-    if (status != 200)
+    return 1;
+}
+
+void follow(int n) {
+    copy_href(n);
+    hist_push();
+    if (resolve()) {
+        go();
+    } else {
+        hist_pop();
+        print("web: can't follow that link\n");
+    }
+}
+
+int main(char *arg) {
+    int n;
+
+    if (!parse_url(arg)) {
+        print("usage: web 10.0.0.1[:port][/path]\n");
         return 1;
+    }
+    if (!go())
+        return 1;
+
+    while (1) {
+        print("web> ");
+        n = read(STDIN, line, 63);
+        if (n <= 0 || line[0] == 'q')
+            return 0;
+        line[n] = 0;
+        pos = 0;
+        n = number(line);
+        if (line[0] == 'b') {
+            if (hist_pop())
+                go();
+            else
+                print("web: nothing to go back to\n");
+        } else if (n > 0 && n <= link_count) {
+            follow(n - 1);
+        } else {
+            print("web: type a link number, b to go back, q to quit\n");
+        }
+    }
     return 0;
 }
