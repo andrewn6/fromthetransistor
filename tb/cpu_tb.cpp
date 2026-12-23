@@ -180,6 +180,7 @@ struct TxDecoder {
   uint8_t last = 0;
   bool prompt = false;   // set when "$ " goes by
   int got = -1;          // last byte off the wire, -1 once handled
+  std::string text;      // everything printed so far
 
   void step(int line) {
     if (!busy) {
@@ -201,6 +202,7 @@ struct TxDecoder {
         got = byte;
         if (byte != 5 && byte != 6) {   // recv's control bytes, not text
           putchar(byte);
+          text += (char)byte;
           fflush(stdout);
         }
         if (last == '$' && byte == ' ') prompt = true;
@@ -657,14 +659,45 @@ struct NetPeer {
     }
   }
 
-  // bigger than one segment and than the kernel's 1024 byte rx buffer
+  // bigger than one segment and than the kernel's 1024 byte rx buffer, with
+  // a bit of everything web has to turn into text
   static std::string http_page() {
-    std::string body = "<html><head><title>the sim peer</title></head>\n<body>\n<h1>hello web</h1>\n";
-    for (int i = 1; i <= 16; i++)
+    std::string body = R"html(<html><head><title>the sim peer</title>
+<style>p { color: red }</style>
+<script>if (a < b) document.write("<p>FAIL, script printed</p>");</script></head>
+<body><!-- FAIL, a comment with <b>tags</b> in it -->
+<H1>hello    web</H1>
+<p class="intro">This paragraph is longer than one line of the terminal, so the <b>bro</b>wser has
+to wrap it between words, and never in the middle of one.</p>
+<ul><li>one<li>two &lt;2&gt;</ul>
+a &quot;quoted&quot; word,<br>then a line&nbsp;break &#38; more
+)html";
+    for (int i = 1; i <= 8; i++)
       body += "<p>line " + std::to_string(i) + " of a page that doesn't fit in one segment &amp; keeps going</p>\n";
-    body += "<a href=\"/two.html\">next page</a>\n</body></html>\n";
+    body += "<a title=\"a > b\" href=\"/two.html\">next page</a>\n</body></html>\n";
     return "HTTP/1.0 200 OK\r\nContent-Type: text/html\r\nContent-Length: "
          + std::to_string(body.size()) + "\r\n\r\n" + body;
+  }
+
+  // what web should print for http_page, wrapped at 78 columns
+  static std::string http_text() {
+    std::string t = R"text(the sim peer
+
+hello web
+
+This paragraph is longer than one line of the terminal, so the browser has to
+wrap it between words, and never in the middle of one.
+
+* one
+* two <2>
+
+a "quoted" word,
+then a line break & more
+
+)text";
+    for (int i = 1; i <= 8; i++)
+      t += "line " + std::to_string(i) + " of a page that doesn't fit in one segment & keeps going\n\n";
+    return t + "next page\n";
   }
 
   // web connects to us: take the request, send the page one segment at a
@@ -1170,7 +1203,7 @@ int main(int argc, char** argv) {
   bool rd_byte = false;
 
   uint64_t cycles = 0;
-  while (!top->halted && (script == "-" || cycles < 200000000)) {
+  while (!top->halted && (script == "-" || cycles < 300000000)) {
     top->uart_rx = rxd.level(cycles);
     top->sd_miso = card.miso;
     phy.step(top);
@@ -1253,6 +1286,9 @@ int main(int argc, char** argv) {
       printf("peer: FAIL, stopped at stage %d\n", peer.stage);
       peer.fails++;
     }
+    if (peer.tel)
+      peer.check("web text", txd.text.find("\n" + NetPeer::http_text()) != std::string::npos
+                 || txd.text.find("$ " + NetPeer::http_text()) != std::string::npos);
     printf("peer: %s\n", peer.fails ? "FAIL" : "NET OK");
   }
 
